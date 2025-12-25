@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="description" content="Софтуер за магазин - продажби и касови операции">
+    <meta name="theme-color" content="#10b981">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Магазин">
+    <title>Магазин</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <script src="https://cdn.jsdelivr.net/npm/dexie@3.2.4/dist/dexie.min.js"></script>
+    <script src="database.js"></script>
+    <style>
+        .shop-container {
+            max-width: 1200px;
+            padding: 1rem;
+        }
+
+        .shop-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        .navigation-buttons {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .nav-btn {
+            padding: 0.5rem 1rem;
+            background: white;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            text-decoration: none;
+            color: #333;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .nav-btn:hover {
+            background: #f3f4f6;
+            border-color: #6366f1;
+        }
+
+        .barcode-section {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            margin-bottom: 1.5rem;
+        }
+
+        .barcode-input-group {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .barcode-input {
+            flex: 1;
+            padding: 1rem;
+            font-size: 1.2rem;
+            border: 3px solid #e5e7eb;
+            border-radius: 12px;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        .barcode-input:focus {
+            outline: none;
+            border-color: #10b981;
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1);
+        }
+
+        .cart-section {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            margin-bottom: 1.5rem;
+            max-height: 50vh;
+            overflow-y: auto;
+        }
+
+        .cart-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem;
+            border-bottom: 2px solid #f3f4f6;
+            transition: all 0.3s;
+        }
+
+        .cart-item:hover {
+            background: #f9fafb;
+        }
+
+        .cart-item-info {
+            flex: 1;
+        }
+
+        .cart-item-name {
+            font-weight: 600;
+            font-size: 1.1rem;
+            color: #333;
+            margin-bottom: 0.25rem;
+        }
+
+        .cart-item-details {
+            font-size: 0.9rem;
+            color: #666;
+        }
+
+        .cart-item-price {
+            text-align: right;
+            font-weight: 700;
+            color: #10b981;
+            font-size: 1.1rem;
+        }
+
+        .cart-item-actions {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+            margin-left: 1rem;
+        }
+
+        .quantity-control {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: #f3f4f6;
+            padding: 0.25rem 0.75rem;
+            border-radius: 8px;
+        }
+
+        .qty-btn {
+            background: #6366f1;
+            color: white;
+            border: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 1rem;
+        }
+
+        .qty-btn:hover {
+            background: #4f46e5;
+        }
+
+        .qty-value {
+            min-width: 30px;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        .remove-btn {
+            background: #ef4444;
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .remove-btn:hover {
+            background: #dc2626;
+        }
+
+        .total-section {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            padding: 1.5rem;
+            border-radius: 12px;
+            color: white;
+            margin-bottom: 1.5rem;
+        }
+
+        .total-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.75rem;
+            font-size: 1.1rem;
+        }
+
+        .total-row.final {
+            font-size: 1.5rem;
+            font-weight: 700;
+            padding-top: 0.75rem;
+            border-top: 2px solid rgba(255, 255, 255, 0.3);
+            margin-top: 0.75rem;
+        }
+
+        .payment-section {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            margin-bottom: 1.5rem;
+        }
+
+        .payment-input-group {
+            margin-bottom: 1rem;
+        }
+
+        .payment-input-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .payment-input-wrapper {
+            display: flex !important;
+            flex-direction: row !important;
+            gap: 0.75rem !important;
+            align-items: center !important;
+            width: 100% !important;
+            flex-wrap: nowrap !important;
+        }
+
+        .payment-input {
+            flex: 1;
+            padding: 1rem;
+            font-size: 1.5rem;
+            border: 3px solid #e5e7eb;
+            border-radius: 12px;
+            text-align: right;
+            font-weight: 600;
+        }
+
+        .payment-currency-select {
+            padding: 1.2rem 2rem 1.2rem 1.5rem !important;
+            font-size: 1.4rem !important;
+            font-weight: 700 !important;
+            border: 3px solid #6366f1 !important;
+            border-radius: 12px !important;
+            background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%) !important;
+            color: white !important;
+            cursor: pointer !important;
+            transition: all 0.3s;
+            min-width: 120px !important;
+            width: 120px !important;
+            height: 100% !important;
+            -webkit-appearance: none !important;
+            -moz-appearance: none !important;
+            appearance: none !important;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M12 16l-6-6h12z'/%3E%3C/svg%3E") !important;
+            background-repeat: no-repeat !important;
+            background-position: right 0.75rem center !important;
+            background-size: 20px 20px !important;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3) !important;
+            display: block !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+            position: relative !important;
+            z-index: 10 !important;
+            margin: 0 !important;
+            text-align: center !important;
+        }
+
+        .payment-currency-select:focus {
+            outline: none;
+            border-color: #10b981;
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.3), 0 6px 16px rgba(99, 102, 241, 0.4);
+            transform: scale(1.02);
+        }
+
+        .payment-currency-select:hover {
+            border-color: #10b981;
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            box-shadow: 0 6px 16px rgba(16, 185, 129, 0.4);
+            transform: translateY(-2px);
+        }
+
+        .payment-currency-select:active {
+            transform: scale(0.98);
+        }
+
+        .payment-currency-select option {
+            padding: 1rem !important;
+            background: white !important;
+            color: #333 !important;
+            font-size: 1.2rem !important;
+            font-weight: 600 !important;
+            text-align: center !important;
+        }
+
+        /* Подобрен label за валута */
+        .currency-label {
+            display: inline-block;
+            margin-left: 0.5rem;
+            font-size: 0.9rem;
+            color: #9ca3af;
+            font-weight: 500;
+        }
+
+        .payment-currency-select option {
+            padding: 0.5rem;
+            background: white;
+            color: #333;
+        }
+
+        .payment-input:focus {
+            outline: none;
+            border-color: #10b981;
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1);
+        }
+
+        .change-display {
+            background: #f9fafb;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-top: 1rem;
+        }
+
+        .change-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            font-size: 1.2rem;
+        }
+
+        .change-row.final {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #10b981;
+            border-top: 2px solid #e5e7eb;
+            padding-top: 0.75rem;
+            margin-top: 0.5rem;
+        }
+
+        .action-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        .complete-btn {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: white;
+            border: none;
+            padding: 1.5rem;
+            border-radius: 12px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .complete-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+        }
+
+        .complete-btn:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .clear-btn {
+            background: #ef4444;
+            color: white;
+            border: none;
+            padding: 1.5rem;
+            border-radius: 12px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .clear-btn:hover {
+            background: #dc2626;
+            transform: translateY(-2px);
+        }
+
+        .empty-cart {
+            text-align: center;
+            padding: 3rem;
+            color: #9ca3af;
+        }
+
+        .product-not-found {
+            background: #fee2e2;
+            color: #dc2626;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-top: 0.5rem;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        @media (max-width: 768px) {
+            .shop-container {
+                padding: 0.5rem;
+            }
+
+            .cart-item {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 0.5rem;
+            }
+
+            .cart-item-actions {
+                width: 100%;
+                justify-content: space-between;
+            }
+
+            .action-buttons {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container shop-container">
+        <div class="shop-header">
+            <h1>🛒 Магазин</h1>
+            <div class="navigation-buttons">
+                <a href="index.html" class="nav-btn">
+                    <span>💰</span> Калкулатор
+                </a>
+                <a href="warehouse.html" class="nav-btn">
+                    <span>📦</span> Склад
+                </a>
+            </div>
+        </div>
+
+        <div class="barcode-section">
+            <h2 style="margin: 0 0 1rem 0; color: #333;">📷 Сканирай баркод</h2>
+            <div class="barcode-input-group">
+                <input type="text" 
+                       id="barcode-input" 
+                       class="barcode-input" 
+                       placeholder="Сканирай или въведи баркод..."
+                       autofocus>
+                <button class="action-button primary" onclick="addProductByBarcode()" style="padding: 1rem 2rem;">
+                    ➕ Добави
+                </button>
+            </div>
+            <div id="barcode-message"></div>
+        </div>
+
+        <div class="cart-section">
+            <h2 style="margin: 0 0 1rem 0; color: #333;">🛒 Кошница</h2>
+            <div id="cart-items">
+                <div class="empty-cart">
+                    <p>Кошницата е празна</p>
+                    <p>Сканирайте продукти или въведете баркод</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="total-section">
+            <div class="total-row">
+                <span>Брой артикули:</span>
+                <span id="total-items">0</span>
+            </div>
+            <div class="total-row">
+                <span>Обща сума (EUR):</span>
+                <span id="total-eur">0.00</span>
+            </div>
+            <div class="total-row">
+                <span>Обща сума (BGN):</span>
+                <span id="total-bgn">0.00</span>
+            </div>
+            <div class="total-row final">
+                <span>ОБЩО:</span>
+                <span id="total-final">0.00 EUR</span>
+            </div>
+        </div>
+
+        <div class="payment-section">
+            <h2 style="margin: 0 0 1rem 0; color: #333;">💳 Плащане</h2>
+            <div class="payment-input-group">
+                <label for="paid-amount" style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
+                    <span>Платена сума</span>
+                    <span style="font-size: 0.85rem; color: #9ca3af; font-weight: normal;">(Изберете валута отдолу)</span>
+                </label>
+                <div class="payment-input-wrapper">
+                    <input type="number" 
+                           id="paid-amount" 
+                           class="payment-input" 
+                           step="0.01" 
+                           placeholder="0.00"
+                           oninput="calculateChange()"
+                           style="flex: 1;">
+                    <select id="paid-currency" 
+                            class="payment-currency-select" 
+                            onchange="calculateChange(); updateCurrencyDisplay(); console.log('✅ Валута променена на:', this.value);"
+                            title="Кликнете за избор на валута">
+                        <option value="BGN">BGN</option>
+                        <option value="EUR" selected>EUR</option>
+                    </select>
+                </div>
+                <div style="margin-top: 0.75rem; font-size: 0.95rem; color: #6366f1; font-weight: 600; text-align: center; padding: 0.75rem; background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%); border-radius: 8px; border: 2px solid #d1fae5;">
+                    <span id="currency-display">💱 Избрана валута: <strong style="color: #10b981; font-size: 1.2rem;">EUR (Евро)</strong></span>
+                </div>
+            </div>
+            <div class="change-display" id="change-display" style="display: none;">
+                <div class="change-row">
+                    <span>Ресто (BGN):</span>
+                    <span id="change-bgn">0.00</span>
+                </div>
+                <div class="change-row">
+                    <span>Ресто (EUR):</span>
+                    <span id="change-eur">0.00</span>
+                </div>
+                <div class="change-row final" id="change-final-row" style="display: none;">
+                    <span>РЕСТО:</span>
+                    <span id="change-final">0.00 BGN</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="action-buttons">
+            <button class="complete-btn" id="complete-btn" onclick="completeSale()" disabled>
+                ✅ Завърши продажба
+            </button>
+            <button class="clear-btn" onclick="clearCart()">
+                🗑️ Изчисти кошница
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Обменен курс
+        const EXCHANGE_RATE = 1.95583; // 1 EUR = 1.95583 BGN
+
+        // Зареждане на продукти от IndexedDB
+        let products = [];
+        
+        // Кошница
+        let cart = [];
+        
+        // Зареждане на продукти от IndexedDB
+        async function loadProducts() {
+            try {
+                products = await window.warehouseDBAPI.getAllProducts();
+                console.log(`✅ Заредени ${products.length} продукта от базата данни`);
+            } catch (err) {
+                console.error('❌ Грешка при зареждане на продукти:', err);
+                products = [];
+            }
+        }
+
+        // Елементи
+        const barcodeInput = document.getElementById('barcode-input');
+        const cartItemsDiv = document.getElementById('cart-items');
+        const totalItemsSpan = document.getElementById('total-items');
+        const totalEurSpan = document.getElementById('total-eur');
+        const totalBgnSpan = document.getElementById('total-bgn');
+        const totalFinalSpan = document.getElementById('total-final');
+        const paidAmountInput = document.getElementById('paid-amount');
+        const paidCurrencySelect = document.getElementById('paid-currency');
+        const changeDisplay = document.getElementById('change-display');
+        const changeBgnSpan = document.getElementById('change-bgn');
+        const changeEurSpan = document.getElementById('change-eur');
+        const changeFinalSpan = document.getElementById('change-final');
+        const changeFinalRow = document.getElementById('change-final-row');
+        const completeBtn = document.getElementById('complete-btn');
+        const barcodeMessage = document.getElementById('barcode-message');
+
+        // Автоматично добавяне при Enter в баркод полето
+        barcodeInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                addProductByBarcode();
+            }
+        });
+
+        // Автоматично фокус върху баркод полето
+        barcodeInput.focus();
+
+        // Функция за обновяване на показването на валутата
+        function updateCurrencyDisplay() {
+            const currencyDisplay = document.getElementById('currency-display');
+            if (currencyDisplay && paidCurrencySelect) {
+                const selectedCurrency = paidCurrencySelect.value;
+                const currencyName = selectedCurrency === 'EUR' ? 'EUR (Евро)' : 'BGN (Български лев)';
+                const currencyIcon = selectedCurrency === 'EUR' ? '💶' : '💷';
+                currencyDisplay.innerHTML = `💱 Избрана валута: <strong style="color: #10b981; font-size: 1.2rem;">${currencyIcon} ${currencyName}</strong>`;
+            }
+        }
+
+        // Проверка и дебъгинг на dropdown-а
+        if (paidCurrencySelect) {
+            console.log('✅ Currency select зареден:', paidCurrencySelect);
+            console.log('✅ Стилове:', window.getComputedStyle(paidCurrencySelect).display);
+            console.log('✅ Видимост:', window.getComputedStyle(paidCurrencySelect).visibility);
+            console.log('✅ Позиция:', paidCurrencySelect.offsetWidth, 'x', paidCurrencySelect.offsetHeight);
+            
+            // Принудително показване
+            paidCurrencySelect.style.display = 'block';
+            paidCurrencySelect.style.visibility = 'visible';
+            paidCurrencySelect.style.opacity = '1';
+            
+            // Инициализиране на показването на валутата
+            updateCurrencyDisplay();
+        } else {
+            console.error('❌ Currency select не е намерен!');
+        }
+
+        function addProductByBarcode() {
+            const barcode = barcodeInput.value.trim();
+            
+            if (!barcode) {
+                showBarcodeMessage('⚠️ Моля въведете баркод!', 'error');
+                return;
+            }
+
+            // Търсим продукта по баркод
+            const product = products.find(p => p.code && p.code.toLowerCase() === barcode.toLowerCase());
+
+            if (!product) {
+                showBarcodeMessage(`❌ Продукт с баркод "${barcode}" не е намерен в склада!`, 'error');
+                barcodeInput.value = '';
+                barcodeInput.focus();
+                return;
+            }
+
+            // Проверяваме дали продуктът вече е в кошницата
+            const existingItem = cart.find(item => item.productId === product.id);
+
+            if (existingItem) {
+                // Увеличаваме количеството
+                existingItem.quantity += 1;
+            } else {
+                // Добавяме нов продукт в кошницата
+                cart.push({
+                    productId: product.id,
+                    name: product.name,
+                    code: product.code,
+                    unit: product.unit,
+                    price: product.price, // Цена в EUR
+                    quantity: 1,
+                    stock: product.stock // За проверка на наличност
+                });
+            }
+
+            // Проверяваме наличност
+            const cartItem = cart.find(item => item.productId === product.id);
+            if (cartItem.quantity > cartItem.stock) {
+                showBarcodeMessage(`⚠️ Недостатъчна наличност! Налично: ${cartItem.stock} ${cartItem.unit}`, 'warning');
+                cartItem.quantity = cartItem.stock;
+            } else {
+                showBarcodeMessage(`✅ Добавен: ${product.name}`, 'success');
+            }
+
+            barcodeInput.value = '';
+            barcodeInput.focus();
+            updateCart();
+        }
+
+        function showBarcodeMessage(message, type) {
+            barcodeMessage.innerHTML = `<div class="product-not-found" style="background: ${type === 'error' ? '#fee2e2' : type === 'warning' ? '#fef3c7' : '#d1fae5'}; color: ${type === 'error' ? '#dc2626' : type === 'warning' ? '#d97706' : '#059669'};">${message}</div>`;
+            setTimeout(() => {
+                barcodeMessage.innerHTML = '';
+            }, 3000);
+        }
+
+        function updateCart() {
+            if (cart.length === 0) {
+                cartItemsDiv.innerHTML = `
+                <div class="empty-cart">
+                    <p>Кошницата е празна</p>
+                    <p>Сканирайте продукти или въведете баркод</p>
+                </div>
+            `;
+            } else {
+                let html = '';
+                cart.forEach((item, index) => {
+                    const totalPriceEur = item.price * item.quantity;
+                    const totalPriceBgn = totalPriceEur * EXCHANGE_RATE;
+                    html += `
+                        <div class="cart-item">
+                            <div class="cart-item-info">
+                                <div class="cart-item-name">${item.name}</div>
+                                <div class="cart-item-details">
+                                    ${item.code} • ${item.price.toFixed(2)} EUR/${item.unit} • Налично: ${item.stock} ${item.unit}
+                                </div>
+                            </div>
+                            <div class="cart-item-price">
+                                ${totalPriceEur.toFixed(2)} EUR<br>
+                                <span style="font-size: 0.9rem; color: #9ca3af;">(${totalPriceBgn.toFixed(2)} BGN)</span>
+                            </div>
+                            <div class="cart-item-actions">
+                                <div class="quantity-control">
+                                    <button class="qty-btn" onclick="decreaseQuantity(${index})">-</button>
+                                    <span class="qty-value">${item.quantity}</span>
+                                    <button class="qty-btn" onclick="increaseQuantity(${index})">+</button>
+                                </div>
+                                <button class="remove-btn" onclick="removeFromCart(${index})">🗑️</button>
+                            </div>
+                        </div>
+                    `;
+                });
+                cartItemsDiv.innerHTML = html;
+            }
+
+            // Обновяваме общата сума
+            const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+            const totalEur = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            const totalBgn = totalEur * EXCHANGE_RATE;
+
+            totalItemsSpan.textContent = totalItems;
+            totalEurSpan.textContent = totalEur.toFixed(2);
+            totalBgnSpan.textContent = totalBgn.toFixed(2);
+            totalFinalSpan.textContent = `${totalEur.toFixed(2)} EUR (${totalBgn.toFixed(2)} BGN)`;
+
+            // Активираме/деактивираме бутона за завършване
+            completeBtn.disabled = cart.length === 0;
+
+            // Преизчисляваме рестото
+            calculateChange();
+        }
+
+        function increaseQuantity(index) {
+            const item = cart[index];
+            if (item.quantity < item.stock) {
+                item.quantity += 1;
+                updateCart();
+            } else {
+                showBarcodeMessage(`⚠️ Недостатъчна наличност! Налично: ${item.stock} ${item.unit}`, 'warning');
+            }
+        }
+
+        function decreaseQuantity(index) {
+            const item = cart[index];
+            if (item.quantity > 1) {
+                item.quantity -= 1;
+                updateCart();
+            } else {
+                removeFromCart(index);
+            }
+        }
+
+        function removeFromCart(index) {
+            cart.splice(index, 1);
+            updateCart();
+        }
+
+        function calculateChange() {
+            const totalBgn = parseFloat(totalBgnSpan.textContent) || 0;
+            const totalEur = parseFloat(totalEurSpan.textContent) || 0;
+            const paidAmount = parseFloat(paidAmountInput.value) || 0;
+            const paidCurrency = paidCurrencySelect.value;
+
+            if (paidAmount > 0 && (totalBgn > 0 || totalEur > 0)) {
+                // Конвертираме платената сума в BGN
+                let paidAmountInBgn;
+                if (paidCurrency === 'EUR') {
+                    paidAmountInBgn = paidAmount * EXCHANGE_RATE;
+                } else {
+                    paidAmountInBgn = paidAmount;
+                }
+
+                const changeBgn = paidAmountInBgn - totalBgn;
+                const changeEur = changeBgn / EXCHANGE_RATE;
+
+                changeDisplay.style.display = 'block';
+                changeBgnSpan.textContent = changeBgn.toFixed(2);
+                changeEurSpan.textContent = changeEur.toFixed(2);
+
+                if (changeBgn < 0) {
+                    changeFinalSpan.textContent = `-${Math.abs(changeBgn).toFixed(2)} BGN (недостатъчно!)`;
+                    changeFinalSpan.style.color = '#ef4444';
+                    changeFinalRow.style.display = 'flex';
+                } else if (changeBgn > 0) {
+                    changeFinalSpan.textContent = `${changeBgn.toFixed(2)} BGN (${changeEur.toFixed(2)} EUR)`;
+                    changeFinalSpan.style.color = '#10b981';
+                    changeFinalRow.style.display = 'flex';
+                } else {
+                    changeFinalRow.style.display = 'none';
+                }
+            } else {
+                changeDisplay.style.display = 'none';
+            }
+        }
+
+        function clearCart() {
+            if (cart.length === 0) return;
+            if (confirm('Сигурни ли сте, че искате да изчистите кошницата?')) {
+                cart = [];
+                paidAmountInput.value = '';
+                paidCurrencySelect.value = 'EUR'; // Връщаме към EUR по подразбиране
+                updateCart();
+                barcodeInput.focus();
+            }
+        }
+
+        async function completeSale() {
+            if (cart.length === 0) {
+                alert('⚠️ Кошницата е празна!');
+                return;
+            }
+
+            const totalBgn = parseFloat(totalBgnSpan.textContent) || 0;
+            const totalEur = parseFloat(totalEurSpan.textContent) || 0;
+            const paidAmount = parseFloat(paidAmountInput.value) || 0;
+            const paidCurrency = paidCurrencySelect.value;
+
+            // Конвертираме платената сума в BGN за сравнение
+            let paidAmountInBgn;
+            if (paidCurrency === 'EUR') {
+                paidAmountInBgn = paidAmount * EXCHANGE_RATE;
+            } else {
+                paidAmountInBgn = paidAmount;
+            }
+
+            if (paidAmountInBgn < totalBgn) {
+                const paidDisplay = `${paidAmount.toFixed(2)} ${paidCurrency}`;
+                alert(`⚠️ Недостатъчна сума! Трябва: ${totalBgn.toFixed(2)} BGN (${totalEur.toFixed(2)} EUR), Платено: ${paidDisplay}`);
+                return;
+            }
+
+            const totalDisplay = `${totalBgn.toFixed(2)} BGN (${totalEur.toFixed(2)} EUR)`;
+            if (!confirm(`Завърши продажба за ${totalDisplay}?`)) {
+                return;
+            }
+
+            try {
+                // Изваждаме продуктите от склада в IndexedDB
+                for (const item of cart) {
+                    const product = products.find(p => p.id === item.productId);
+                    if (product) {
+                        const newStock = Math.max(0, product.stock - item.quantity);
+                        await window.warehouseDBAPI.updateProduct(product.id, { stock: newStock });
+                        product.stock = newStock;
+                        
+                        // Добавяме в историята
+                        await window.warehouseDBAPI.addHistoryEntry({
+                            action: 'stock_out',
+                            productId: item.productId,
+                            productName: item.name,
+                            details: `Продажба: -${item.quantity} ${item.unit}`
+                        });
+                    }
+                }
+
+                // Показваме резултат
+                const changeBgn = paidAmountInBgn - totalBgn;
+                const changeEur = changeBgn / EXCHANGE_RATE;
+                const paidDisplay = `${paidAmount.toFixed(2)} ${paidCurrency}`;
+                
+                alert(`✅ Продажбата е завършена успешно!\n\nОбща сума: ${totalBgn.toFixed(2)} BGN (${totalEur.toFixed(2)} EUR)\nПлатено: ${paidDisplay}\nРесто: ${changeBgn.toFixed(2)} BGN (${changeEur.toFixed(2)} EUR)`);
+
+                // Изчистваме кошницата
+                cart = [];
+                paidAmountInput.value = '';
+                paidCurrencySelect.value = 'EUR'; // Връщаме към EUR по подразбиране
+                updateCart();
+                barcodeInput.focus();
+
+                // Обновяваме продуктите от базата данни
+                await loadProducts();
+            } catch (err) {
+                console.error('❌ Грешка при завършване на продажба:', err);
+                alert('❌ Грешка при завършване на продажба! Моля опитайте отново.');
+            }
+        }
+
+        // Глобални функции
+        window.addProductByBarcode = addProductByBarcode;
+        window.increaseQuantity = increaseQuantity;
+        window.decreaseQuantity = decreaseQuantity;
+        window.removeFromCart = removeFromCart;
+        window.calculateChange = calculateChange;
+        window.clearCart = clearCart;
+        window.completeSale = completeSale;
+        window.updateCurrencyDisplay = updateCurrencyDisplay;
+
+        // Инициализация - зареждане на продукти от IndexedDB
+        (async function init() {
+            await loadProducts();
+            updateCart();
+        })();
+    </script>
+
+    <script>
+        // Service Worker регистрация за PWA
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js')
+                    .then((registration) => {
+                        console.log('✅ Service Worker регистриран успешно:', registration.scope);
+                    })
+                    .catch((error) => {
+                        console.log('❌ Service Worker регистрация неуспешна:', error);
+                    });
+            });
+        }
+    </script>
+</body>
+</html>
+

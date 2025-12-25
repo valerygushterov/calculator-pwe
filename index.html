@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="description" content="Калкулатор за смятане и превалутиране EURO↔BGN и складов модул">
+    <meta name="theme-color" content="#6366f1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Калкулатор">
+    <title>Смятане и превалутиране EURO↔BGN</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+    <div style="position: fixed; top: 1.5rem; right: 1.5rem; display: flex; gap: 0.5rem; z-index: 1000; flex-wrap: wrap;">
+        <a href="warehouse.html" class="warehouse-btn" style="position: relative; top: 0; right: 0;">
+            <span class="warehouse-icon">📦</span>
+            <span class="warehouse-text">Склад</span>
+        </a>
+        <a href="shop.html" class="warehouse-btn" style="position: relative; top: 0; right: 0; background: linear-gradient(135deg, #10b981 0%, #059669 100%); box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4);">
+            <span class="warehouse-icon">🛒</span>
+            <span class="warehouse-text">Магазин</span>
+        </a>
+    </div>
+    <div class="container">
+        <h1>Смятане и превалутиране EURO↔BGN</h1>
+        
+        <div class="calculator">
+            <div class="input-section">
+                <div class="input-group">
+                    <label for="bill-amount">Сума на сметката</label>
+                    <div class="input-wrapper">
+                        <input type="text" id="bill-amount" placeholder="0.00" tabindex="1">
+                        <select id="bill-currency">
+                            <option value="BGN">BGN</option>
+                            <option value="EUR">EUR</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="input-group">
+                    <label for="paid-amount">Платена сума</label>
+                    <div class="input-wrapper">
+                        <input type="text" id="paid-amount" placeholder="0.00" tabindex="2">
+                        <select id="paid-currency">
+                            <option value="BGN">BGN</option>
+                            <option value="EUR">EUR</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="result-section">
+                <div class="result-card">
+                    <div class="result-label">Ресто в BGN</div>
+                    <div class="result-value" id="change-bgn">0.00 BGN</div>
+                </div>
+                <div class="result-card">
+                    <div class="result-label">Ресто в EUR</div>
+                    <div class="result-value" id="change-eur">0.00 EUR</div>
+                </div>
+            </div>
+
+            <div class="numpad">
+                <button class="numpad-btn" data-value="7">7</button>
+                <button class="numpad-btn" data-value="8">8</button>
+                <button class="numpad-btn" data-value="9">9</button>
+                <button class="numpad-btn" data-value="4">4</button>
+                <button class="numpad-btn" data-value="5">5</button>
+                <button class="numpad-btn" data-value="6">6</button>
+                <button class="numpad-btn" data-value="1">1</button>
+                <button class="numpad-btn" data-value="2">2</button>
+                <button class="numpad-btn" data-value="3">3</button>
+                <button class="numpad-btn" data-value=".">.</button>
+                <button class="numpad-btn" data-value="0">0</button>
+                <button class="numpad-btn action-btn" id="clear-btn">C</button>
+                <button class="numpad-btn action-btn" id="backspace-btn">⌫</button>
+                <button class="numpad-btn action-btn switch-btn" id="switch-input">⇄</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Обменен курс (може да се актуализира)
+        const EXCHANGE_RATE = 1.95583; // 1 EUR = 1.95583 BGN (фиксиран курс)
+
+        let currentInput = 'bill'; // 'bill' или 'paid'
+        let billAmount = '';
+        let paidAmount = '';
+
+        const billInput = document.getElementById('bill-amount');
+        const paidInput = document.getElementById('paid-amount');
+        const billCurrency = document.getElementById('bill-currency');
+        const paidCurrency = document.getElementById('paid-currency');
+        const changeBgn = document.getElementById('change-bgn');
+        const changeEur = document.getElementById('change-eur');
+        const switchBtn = document.getElementById('switch-input');
+        const clearBtn = document.getElementById('clear-btn');
+        const backspaceBtn = document.getElementById('backspace-btn');
+
+        // Нъмпад бутони
+        document.querySelectorAll('.numpad-btn[data-value]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const value = e.target.getAttribute('data-value');
+                handleNumberInput(value);
+            });
+        });
+
+        // Превключване между полетата
+        switchBtn.addEventListener('click', () => {
+            currentInput = currentInput === 'bill' ? 'paid' : 'bill';
+            updateInputFocus();
+        });
+
+        // Clear бутон
+        clearBtn.addEventListener('click', () => {
+            if (currentInput === 'bill') {
+                billAmount = '';
+                billInput.value = '';
+            } else {
+                paidAmount = '';
+                paidInput.value = '';
+            }
+            calculateChange();
+        });
+
+        // Backspace бутон
+        backspaceBtn.addEventListener('click', () => {
+            if (currentInput === 'bill') {
+                billAmount = billAmount.slice(0, -1);
+                billInput.value = billAmount;
+            } else {
+                paidAmount = paidAmount.slice(0, -1);
+                paidInput.value = paidAmount;
+            }
+            calculateChange();
+        });
+
+        // Клик върху полетата за фокус
+        billInput.addEventListener('click', () => {
+            currentInput = 'bill';
+            updateInputFocus();
+        });
+
+        paidInput.addEventListener('click', () => {
+            currentInput = 'paid';
+            updateInputFocus();
+        });
+
+        // Промяна на валутата
+        billCurrency.addEventListener('change', calculateChange);
+        paidCurrency.addEventListener('change', calculateChange);
+
+        // Поддръжка за клавиатура
+        document.addEventListener('keydown', (e) => {
+            // Игнорираме ако е в select поле
+            if (e.target.tagName === 'SELECT') return;
+
+            const key = e.key;
+
+            // Цифри 0-9
+            if (key >= '0' && key <= '9') {
+                e.preventDefault();
+                handleNumberInput(key);
+                return;
+            }
+
+            // Точка или запетая (за десетична точка)
+            if (key === '.' || key === ',') {
+                e.preventDefault();
+                handleNumberInput('.');
+                return;
+            }
+
+            // Backspace или Delete
+            if (key === 'Backspace' || key === 'Delete') {
+                e.preventDefault();
+                if (currentInput === 'bill') {
+                    billAmount = billAmount.slice(0, -1);
+                    billInput.value = billAmount;
+                } else {
+                    paidAmount = paidAmount.slice(0, -1);
+                    paidInput.value = paidAmount;
+                }
+                calculateChange();
+                return;
+            }
+
+            // Escape или 'c' за изчистване
+            if (key === 'Escape' || (key === 'c' && !e.ctrlKey && !e.metaKey)) {
+                e.preventDefault();
+                if (currentInput === 'bill') {
+                    billAmount = '';
+                    billInput.value = '';
+                } else {
+                    paidAmount = '';
+                    paidInput.value = '';
+                }
+                calculateChange();
+                return;
+            }
+
+            // Tab или Enter за превключване между полетата
+            if (key === 'Tab' || key === 'Enter') {
+                e.preventDefault();
+                currentInput = currentInput === 'bill' ? 'paid' : 'bill';
+                updateInputFocus();
+                return;
+            }
+
+            // Стрелки нагоре/надолу за превключване
+            if (key === 'ArrowUp' || key === 'ArrowDown') {
+                e.preventDefault();
+                currentInput = currentInput === 'bill' ? 'paid' : 'bill';
+                updateInputFocus();
+                return;
+            }
+        });
+
+        // Фокус върху input полетата при клик или Tab
+        billInput.addEventListener('focus', () => {
+            currentInput = 'bill';
+            updateInputFocus();
+        });
+
+        paidInput.addEventListener('focus', () => {
+            currentInput = 'paid';
+            updateInputFocus();
+        });
+
+        function updateInputFocus() {
+            billInput.classList.toggle('active', currentInput === 'bill');
+            paidInput.classList.toggle('active', currentInput === 'paid');
+        }
+
+        function handleNumberInput(value) {
+            let currentValue = currentInput === 'bill' ? billAmount : paidAmount;
+            
+            if (value === '.') {
+                if (currentValue.includes('.')) return;
+                if (currentValue === '') currentValue = '0';
+            }
+            
+            currentValue += value;
+            
+            // Валидация - максимум 2 десетични знака
+            if (currentValue.includes('.')) {
+                const parts = currentValue.split('.');
+                if (parts[1] && parts[1].length > 2) {
+                    return;
+                }
+            }
+
+            if (currentInput === 'bill') {
+                billAmount = currentValue;
+                billInput.value = currentValue;
+            } else {
+                paidAmount = currentValue;
+                paidInput.value = currentValue;
+            }
+
+            calculateChange();
+        }
+
+        function calculateChange() {
+            const bill = parseFloat(billAmount) || 0;
+            const paid = parseFloat(paidAmount) || 0;
+            const billCurr = billCurrency.value;
+            const paidCurr = paidCurrency.value;
+
+            // Конвертираме всичко в BGN
+            let billInBgn = billCurr === 'BGN' ? bill : bill * EXCHANGE_RATE;
+            let paidInBgn = paidCurr === 'BGN' ? paid : paid * EXCHANGE_RATE;
+
+            // Изчисляваме рестото в BGN
+            let changeInBgn = paidInBgn - billInBgn;
+
+            // Показваме резултатите
+            if (changeInBgn < 0) {
+                changeBgn.textContent = `-${Math.abs(changeInBgn).toFixed(2)} BGN`;
+                changeBgn.classList.add('negative');
+            } else {
+                changeBgn.textContent = `${changeInBgn.toFixed(2)} BGN`;
+                changeBgn.classList.remove('negative');
+            }
+
+            const changeInEur = changeInBgn / EXCHANGE_RATE;
+            if (changeInEur < 0) {
+                changeEur.textContent = `-${Math.abs(changeInEur).toFixed(2)} EUR`;
+                changeEur.classList.add('negative');
+            } else {
+                changeEur.textContent = `${changeInEur.toFixed(2)} EUR`;
+                changeEur.classList.remove('negative');
+            }
+        }
+
+        // Инициализация
+        updateInputFocus();
+    </script>
+
+    <script>
+        // Service Worker регистрация за PWA
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js')
+                    .then((registration) => {
+                        console.log('✅ Service Worker регистриран успешно:', registration.scope);
+                    })
+                    .catch((error) => {
+                        console.log('❌ Service Worker регистрация неуспешна:', error);
+                    });
+            });
+        }
+
+        // Показване на инсталационен prompt (ако е приложимо)
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            console.log('📱 Приложението може да се инсталира');
+        });
+    </script>
+
+    <script>
+        // Live reload - автоматично обновяване при промени (само в development)
+        (function() {
+            // Проверяваме дали сме в development режим
+            if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+                function checkForChanges() {
+                    fetch('/check-changes?t=' + Date.now(), {cache: 'no-cache'})
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.reload) {
+                                console.log('🔄 Открити промени, обновяване...');
+                                location.reload();
+                            }
+                        })
+                        .catch(() => {});
+                }
+                setInterval(checkForChanges, 300);
+            }
+        })();
+    </script>
+</body>
+</html>

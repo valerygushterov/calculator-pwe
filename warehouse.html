@@ -1,0 +1,2464 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="description" content="Складова програма за управление на продукти и наличности">
+    <meta name="theme-color" content="#6366f1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Складова програма">
+    <title>Складова програма</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <script src="https://cdn.jsdelivr.net/npm/dexie@3.2.4/dist/dexie.min.js"></script>
+    <script src="database.js"></script>
+</head>
+<body>
+    <div style="position: fixed; top: 1.5rem; right: 1.5rem; display: flex; gap: 0.5rem; z-index: 1000; flex-wrap: wrap;">
+        <a href="index.html" class="warehouse-btn back-btn" style="position: relative; top: 0; right: 0;">
+            <span class="warehouse-icon">💰</span>
+            <span class="warehouse-text">Калкулатор</span>
+        </a>
+        <a href="shop.html" class="warehouse-btn" style="position: relative; top: 0; right: 0; background: linear-gradient(135deg, #10b981 0%, #059669 100%); box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4);">
+            <span class="warehouse-icon">🛒</span>
+            <span class="warehouse-text">Магазин</span>
+        </a>
+    </div>
+    <div class="container warehouse-container">
+        <h1>📦 Складова програма</h1>
+        
+        <div class="search-container">
+            <input type="text" id="product-search" placeholder="🔍 Търси продукт по име или код..." class="search-input">
+            <select id="category-filter" class="category-filter">
+                <option value="">Всички категории</option>
+                <option value="Плодове и Зеленчуци">Плодове и Зеленчуци</option>
+                <option value="Млечни Продукти">Млечни Продукти</option>
+                <option value="Напитки">Напитки</option>
+                <option value="Колбаси">Колбаси</option>
+                <option value="Захарни Изделия">Захарни Изделия</option>
+                <option value="Солени Храни">Солени Храни</option>
+                <option value="Месо">Месо</option>
+                <option value="Хлебни Изделия">Хлебни Изделия</option>
+                <option value="Зърнени Продукти">Зърнени Продукти</option>
+                <option value="Консерви">Консерви</option>
+                <option value="Замразени Продукти">Замразени Продукти</option>
+                <option value="Подправки и Сосове">Подправки и Сосове</option>
+                <option value="Мазнини и Масла">Мазнини и Масла</option>
+                <option value="Други">Други</option>
+            </select>
+        </div>
+        
+        <div class="warehouse-controls">
+            <button class="action-button primary" id="add-product-btn">
+                <span>➕</span> Добави продукт
+            </button>
+            <button class="action-button" id="view-products-btn">
+                <span>📋</span> Продукти
+            </button>
+            <button class="action-button" id="stock-in-btn">
+                <span>⬇️</span> Вноска
+            </button>
+            <button class="action-button" id="stock-out-btn">
+                <span>⬆️</span> Износка
+            </button>
+            <button class="action-button" id="statistics-btn">
+                <span>📊</span> Статистики
+            </button>
+            <button class="action-button" id="history-btn">
+                <span>📜</span> История
+            </button>
+            <button class="action-button" id="export-btn">
+                <span>💾</span> Експорт
+            </button>
+            <button class="action-button" id="print-btn">
+                <span>🖨️</span> Печат
+            </button>
+            <button class="action-button" id="barcode-btn">
+                <span>📷</span> Баркод
+            </button>
+            <button class="action-button" id="load-sample-btn">
+                <span>🛒</span> Зареди примерни продукти
+            </button>
+            <button class="action-button" id="database-btn" style="background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);">
+                <span>🗄️</span> База данни
+            </button>
+        </div>
+
+        <div class="warehouse-content" id="warehouse-content">
+            <div class="welcome-message">
+                <p>Добре дошли в складовия модул!</p>
+                <p>Изберете действие от менюто горе.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Обменен курс
+        const EXCHANGE_RATE = 1.95583; // 1 EUR = 1.95583 BGN (фиксиран курс)
+        
+        // IndexedDB база данни за продукти и история
+        let products = [];
+        let history = [];
+        
+        // Функция за форматиране на стойности в EUR и BGN (EUR като основна)
+        function formatValue(eurValue) {
+            const bgnValue = eurValue * EXCHANGE_RATE;
+            return `<span class="value-primary">${eurValue.toFixed(2)} EUR</span> <span class="value-secondary">(${bgnValue.toFixed(2)} BGN)</span>`;
+        }
+
+        const addProductBtn = document.getElementById('add-product-btn');
+        const viewProductsBtn = document.getElementById('view-products-btn');
+        const stockInBtn = document.getElementById('stock-in-btn');
+        const stockOutBtn = document.getElementById('stock-out-btn');
+        const statisticsBtn = document.getElementById('statistics-btn');
+        const historyBtn = document.getElementById('history-btn');
+        const exportBtn = document.getElementById('export-btn');
+        const printBtn = document.getElementById('print-btn');
+        const barcodeBtn = document.getElementById('barcode-btn');
+        const loadSampleBtn = document.getElementById('load-sample-btn');
+        const databaseBtn = document.getElementById('database-btn');
+        const contentArea = document.getElementById('warehouse-content');
+        const searchInput = document.getElementById('product-search');
+        const categoryFilter = document.getElementById('category-filter');
+        let filteredProducts = [];
+        let currentView = 'categories'; // 'categories' или 'products'
+        let selectedCategory = null;
+        let selectedProducts = new Set(); // За групови операции
+        let lowStockThreshold = 10; // Праг за ниски наличности
+        
+        // Зареждане на данни от IndexedDB
+        async function loadData() {
+            try {
+                products = await window.warehouseDBAPI.getAllProducts();
+                history = await window.warehouseDBAPI.getAllHistory();
+                filteredProducts = products;
+                console.log(`✅ Заредени ${products.length} продукта и ${history.length} записа от историята`);
+            } catch (err) {
+                console.error('❌ Грешка при зареждане на данни:', err);
+                products = [];
+                history = [];
+                filteredProducts = [];
+            }
+        }
+
+        // Добавяне на продукт
+        addProductBtn.addEventListener('click', () => {
+            showAddProductForm();
+        });
+
+        // Преглед на продукти
+        viewProductsBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            categoryFilter.value = '';
+            filteredProducts = products;
+            showCategoriesList();
+        });
+
+        // Вноска
+        stockInBtn.addEventListener('click', () => {
+            showStockInForm();
+        });
+
+        // Износка
+        stockOutBtn.addEventListener('click', () => {
+            showStockOutForm();
+        });
+
+        // Зареждане на примерни продукти
+        loadSampleBtn.addEventListener('click', () => {
+            if (confirm('Това ще добави списък с типични продукти за хранителен магазин. Продължи?')) {
+                loadSampleProducts();
+            }
+        });
+
+        // Статистики
+        statisticsBtn.addEventListener('click', () => {
+            showStatistics();
+        });
+
+        // История
+        historyBtn.addEventListener('click', () => {
+            showHistory();
+        });
+
+        // Експорт
+        exportBtn.addEventListener('click', () => {
+            showExportMenu();
+        });
+
+        // Печат
+        printBtn.addEventListener('click', () => {
+            showPrintMenu();
+        });
+
+        // Баркод скенер
+        barcodeBtn.addEventListener('click', () => {
+            showBarcodeScanner();
+        });
+
+        // Преглед на базата данни
+        databaseBtn.addEventListener('click', () => {
+            showDatabaseInfo();
+        });
+
+        // Търсачка и филтър по категория - филтриране в реално време
+        function filterProducts() {
+            const searchTerm = searchInput.value.toLowerCase().trim();
+            const selectedCategoryFilter = categoryFilter.value;
+
+            filteredProducts = products.filter(product => {
+                // Филтър по търсене
+                const matchesSearch = searchTerm === '' || 
+                    product.name.toLowerCase().includes(searchTerm) ||
+                    (product.code && product.code.toLowerCase().includes(searchTerm)) ||
+                    (product.category && product.category.toLowerCase().includes(searchTerm));
+                
+                // Филтър по категория
+                const matchesCategory = selectedCategoryFilter === '' || product.category === selectedCategoryFilter;
+                
+                return matchesSearch && matchesCategory;
+            });
+            
+            // Ако има търсене, показваме продуктите директно
+            if (searchTerm !== '' || selectedCategoryFilter !== '') {
+                currentView = 'products';
+                showProductsList();
+            } else {
+                currentView = 'categories';
+                showCategoriesList();
+            }
+        }
+
+        searchInput.addEventListener('input', filterProducts);
+        categoryFilter.addEventListener('change', filterProducts);
+
+        function showAddProductForm() {
+            contentArea.innerHTML = `
+                <div class="form-container">
+                    <h2>Добави нов продукт</h2>
+                    <form id="add-product-form">
+                        <div class="form-group">
+                            <label for="product-name">Име на продукт *</label>
+                            <input type="text" id="product-name" required placeholder="Например: Ябълки">
+                        </div>
+                        <div class="form-group">
+                            <label for="product-category">Категория *</label>
+                            <select id="product-category" required>
+                                <option value="">Изберете категория</option>
+                                <option value="Плодове и Зеленчуци">Плодове и Зеленчуци</option>
+                                <option value="Млечни Продукти">Млечни Продукти</option>
+                                <option value="Напитки">Напитки</option>
+                                <option value="Колбаси">Колбаси</option>
+                                <option value="Захарни Изделия">Захарни Изделия</option>
+                                <option value="Солени Храни">Солени Храни</option>
+                                <option value="Месо">Месо</option>
+                                <option value="Хлебни Изделия">Хлебни Изделия</option>
+                                <option value="Зърнени Продукти">Зърнени Продукти</option>
+                                <option value="Консерви">Консерви</option>
+                                <option value="Замразени Продукти">Замразени Продукти</option>
+                                <option value="Подправки и Сосове">Подправки и Сосове</option>
+                                <option value="Мазнини и Масла">Мазнини и Масла</option>
+                                <option value="Други">Други</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="product-code">Код/Баркод</label>
+                            <input type="text" id="product-code" placeholder="Опционално">
+                        </div>
+                        <div class="form-group">
+                            <label for="product-unit">Мерна единица</label>
+                            <select id="product-unit">
+                                <option value="бр.">бр.</option>
+                                <option value="кг">кг</option>
+                                <option value="л">л</option>
+                                <option value="м">м</option>
+                                <option value="м²">м²</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="product-price">Единична цена (EUR)</label>
+                            <input type="number" id="product-price" step="0.01" placeholder="0.00" oninput="updatePricePreview(this.value)">
+                            <small id="price-preview" class="price-preview" style="display: none; color: #9ca3af; margin-top: 0.25rem;"></small>
+                        </div>
+                        <div class="form-group">
+                            <label for="product-initial-stock">Начална наличност</label>
+                            <input type="number" id="product-initial-stock" step="0.01" value="0" placeholder="0">
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="submit-btn">💾 Запази</button>
+                            <button type="button" class="cancel-btn" onclick="goBack()">Отказ</button>
+                        </div>
+                    </form>
+                </div>
+            `;
+
+            document.getElementById('add-product-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                try {
+                    const product = {
+                        id: Date.now() + Math.random(),
+                        name: document.getElementById('product-name').value,
+                        category: document.getElementById('product-category').value,
+                        code: document.getElementById('product-code').value,
+                        unit: document.getElementById('product-unit').value,
+                        price: parseFloat(document.getElementById('product-price').value) || 0,
+                        stock: parseFloat(document.getElementById('product-initial-stock').value) || 0
+                    };
+                    await window.warehouseDBAPI.addProduct(product);
+                    products.push(product);
+                    await addToHistory('add', product.id, product.name, `Добавен: ${product.name}`);
+                    filteredProducts = products;
+                    showCategoriesList();
+                } catch (err) {
+                    console.error('❌ Грешка при добавяне на продукт:', err);
+                    alert('❌ Грешка при добавяне на продукт!');
+                }
+            });
+        }
+
+        function showCategoriesList() {
+            // Дефинираме всички категории с техните иконки
+            const allCategories = [
+                { name: 'Плодове и Зеленчуци', icon: '🥬' },
+                { name: 'Млечни Продукти', icon: '🥛' },
+                { name: 'Напитки', icon: '🥤' },
+                { name: 'Колбаси', icon: '🌭' },
+                { name: 'Захарни Изделия', icon: '🍰' },
+                { name: 'Солени Храни', icon: '🍜' },
+                { name: 'Месо', icon: '🥩' },
+                { name: 'Хлебни Изделия', icon: '🍞' },
+                { name: 'Зърнени Продукти', icon: '🌾' },
+                { name: 'Консерви', icon: '🥫' },
+                { name: 'Замразени Продукти', icon: '🧊' },
+                { name: 'Подправки и Сосове', icon: '🧂' },
+                { name: 'Мазнини и Масла', icon: '🫒' },
+                { name: 'Други', icon: '📦' }
+            ];
+
+            // Групиране по категории - включваме всички продукти, включително тези в "Други"
+            const productsByCategory = {};
+            products.forEach(product => {
+                // Ако продуктът няма категория, го поставяме в "Други"
+                const category = product.category || 'Други';
+                if (!productsByCategory[category]) {
+                    productsByCategory[category] = [];
+                }
+                productsByCategory[category].push(product);
+            });
+
+            // Създаваме данни за всички категории
+            const categoriesData = allCategories.map(category => {
+                const categoryProducts = productsByCategory[category.name] || [];
+                // Цените са в EUR, изчисляваме общата стойност в EUR
+                const totalValueEur = categoryProducts.reduce((sum, p) => sum + (p.stock * p.price), 0);
+                const totalStock = categoryProducts.reduce((sum, p) => sum + p.stock, 0);
+                return {
+                    name: category.name,
+                    icon: category.icon,
+                    count: categoryProducts.length,
+                    totalValueEur: totalValueEur,
+                    totalStock: totalStock
+                };
+            });
+
+            // Изчисляваме общата стойност на всички продукти за категория "ОБЩО"
+            const totalAllProducts = products.length;
+            const totalAllValueEur = products.reduce((sum, p) => sum + (p.stock * p.price), 0);
+            const totalAllStock = products.reduce((sum, p) => sum + p.stock, 0);
+
+            let html = `
+                <div class="categories-list">
+                    <h2>Категории продукти (${categoriesData.length})</h2>
+                    <div class="categories-grid">
+            `;
+
+            categoriesData.forEach(categoryData => {
+                html += `
+                    <div class="category-card" onclick="showCategoryProducts('${categoryData.name}')">
+                        <div class="category-card-header">
+                            <h3>${categoryData.icon} ${categoryData.name}</h3>
+                        </div>
+                        <div class="category-card-info">
+                            <p><strong>Брой продукти:</strong> ${categoryData.count}</p>
+                            <p><strong>Обща наличност:</strong> ${categoryData.totalStock.toFixed(2)}</p>
+                            <p><strong>Обща стойност:</strong> ${formatValue(categoryData.totalValueEur)}</p>
+                        </div>
+                        <div class="category-card-arrow">→</div>
+                    </div>
+                `;
+            });
+
+            // Добавяме категория "ОБЩО" в края
+            html += `
+                    <div class="category-card" style="border: 2px solid #6366f1; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);" onclick="showAllProducts()">
+                        <div class="category-card-header">
+                            <h3 style="color: white;">📊 ОБЩО</h3>
+                        </div>
+                        <div class="category-card-info" style="color: white;">
+                            <p><strong>Брой продукти:</strong> ${totalAllProducts}</p>
+                            <p><strong>Обща наличност:</strong> ${totalAllStock.toFixed(2)}</p>
+                            <p><strong>Обща стойност:</strong> <span style="color: #fbbf24; font-weight: bold;">${formatValue(totalAllValueEur)}</span></p>
+                        </div>
+                        <div class="category-card-arrow" style="color: white;">→</div>
+                    </div>
+            `;
+
+            html += `
+                    </div>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+            currentView = 'categories';
+        }
+
+        function getCategoryIcon(categoryName) {
+            const categoryIcons = {
+                'Плодове и Зеленчуци': '🥬',
+                'Млечни Продукти': '🥛',
+                'Напитки': '🥤',
+                'Колбаси': '🌭',
+                'Захарни Изделия': '🍰',
+                'Солени Храни': '🍜',
+                'Месо': '🥩',
+                'Хлебни Изделия': '🍞',
+                'Зърнени Продукти': '🌾',
+                'Консерви': '🥫',
+                'Замразени Продукти': '🧊',
+                'Подправки и Сосове': '🧂',
+                'Мазнини и Масла': '🫒',
+                'Други': '📦'
+            };
+            return categoryIcons[categoryName] || '📦';
+        }
+
+        function showCategoryProducts(categoryName) {
+            selectedCategory = categoryName;
+            // За категория "Други" включваме продукти без категория или с категория "Други"
+            let categoryProducts;
+            if (categoryName === 'Други') {
+                categoryProducts = products.filter(p => !p.category || p.category === 'Други');
+            } else {
+                categoryProducts = products.filter(p => p.category === categoryName);
+            }
+            const categoryIcon = getCategoryIcon(categoryName);
+            
+            if (categoryProducts.length === 0) {
+                contentArea.innerHTML = `
+                    <div class="empty-state">
+                        <p>📦 Няма продукти в тази категория</p>
+                        <button class="action-button" onclick="showCategoriesList()">← Назад към категориите</button>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = `
+                <div class="products-list">
+                    <div class="breadcrumb">
+                        <button class="breadcrumb-btn" onclick="showCategoriesList()">← Категории</button>
+                        <span class="breadcrumb-separator">/</span>
+                        <span class="breadcrumb-current">${categoryIcon} ${categoryName}</span>
+                    </div>
+                    <h2>${categoryIcon} ${categoryName} (${categoryProducts.length} продукта)</h2>
+                    <div class="products-grid">
+            `;
+
+            categoryProducts.forEach(product => {
+                const isLowStock = product.stock <= lowStockThreshold;
+                html += `
+                    <div class="product-card" id="product-card-${product.id}" style="position: relative; ${isLowStock ? 'border-left: 4px solid #ef4444;' : ''}">
+                        <input type="checkbox" onchange="toggleProductSelection(${product.id})" style="position: absolute; top: 0.5rem; left: 0.5rem; width: 20px; height: 20px; cursor: pointer; z-index: 10;">
+                        <div class="product-header">
+                            <h3 class="editable-field" data-field="name" data-id="${product.id}">${product.name} ${isLowStock ? '⚠️' : ''}</h3>
+                            <div class="product-actions">
+                                <button class="edit-btn" onclick="toggleEditMode(${product.id})" title="Редактирай">✏️</button>
+                                <button class="delete-btn" onclick="deleteProduct(${product.id})" title="Изтрий">🗑️</button>
+                            </div>
+                        </div>
+                        <div class="product-info">
+                            <p><strong>Код:</strong> <span class="editable-field" data-field="code" data-id="${product.id}">${product.code || 'Няма'}</span></p>
+                            <p><strong>Наличност:</strong> <span class="stock-value editable-field" data-field="stock" data-id="${product.id}">${product.stock.toFixed(2)}</span> <span class="editable-field" data-field="unit" data-id="${product.id}">${product.unit}</span></p>
+                            <p><strong>Цена:</strong> <span class="editable-field" data-field="price" data-id="${product.id}">${product.price.toFixed(2)}</span> EUR <span class="value-secondary">(${(product.price * EXCHANGE_RATE).toFixed(2)} BGN)</span></p>
+                            <p><strong>Стойност:</strong> ${formatValue(product.stock * product.price)}</p>
+                            <p><strong>Категория:</strong> <span class="editable-field" data-field="category" data-id="${product.id}">${product.category || 'Други'}</span></p>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+            currentView = 'products';
+        }
+
+        function showProductsList() {
+            const productsToShow = filteredProducts || products;
+            
+            if (products.length === 0) {
+                contentArea.innerHTML = `
+                    <div class="empty-state">
+                        <p>📦 Няма добавени продукти</p>
+                        <p>Натиснете "Добави продукт" за да започнете</p>
+                    </div>
+                `;
+                return;
+            }
+
+            if (productsToShow.length === 0) {
+                contentArea.innerHTML = `
+                    <div class="empty-state">
+                        <p>🔍 Няма намерени продукти</p>
+                        <p>Опитайте с друга дума за търсене или категория</p>
+                        <button class="action-button" onclick="showCategoriesList()">← Назад към категориите</button>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = `
+                <div class="products-list">
+                    <div class="breadcrumb">
+                        <button class="breadcrumb-btn" onclick="showCategoriesList()">← Категории</button>
+                        <span class="breadcrumb-separator">/</span>
+                        <span class="breadcrumb-current">Резултати от търсене (${productsToShow.length})</span>
+                    </div>
+                    <h2>Намерени продукти (${productsToShow.length} от ${products.length})</h2>
+                    <div class="products-grid">
+            `;
+
+            productsToShow.forEach(product => {
+                const isLowStock = product.stock <= lowStockThreshold;
+                html += `
+                    <div class="product-card" id="product-card-${product.id}" style="position: relative; ${isLowStock ? 'border-left: 4px solid #ef4444;' : ''}">
+                        <input type="checkbox" onchange="toggleProductSelection(${product.id})" style="position: absolute; top: 0.5rem; left: 0.5rem; width: 20px; height: 20px; cursor: pointer; z-index: 10;">
+                        <div class="product-header">
+                            <h3 class="editable-field" data-field="name" data-id="${product.id}">${product.name} ${isLowStock ? '⚠️' : ''}</h3>
+                            <div class="product-badge">${product.category || 'Други'}</div>
+                            <div class="product-actions">
+                                <button class="edit-btn" onclick="toggleEditMode(${product.id})" title="Редактирай">✏️</button>
+                                <button class="delete-btn" onclick="deleteProduct(${product.id})" title="Изтрий">🗑️</button>
+                            </div>
+                        </div>
+                        <div class="product-info">
+                            <p><strong>Код:</strong> <span class="editable-field" data-field="code" data-id="${product.id}">${product.code || 'Няма'}</span></p>
+                            <p><strong>Наличност:</strong> <span class="stock-value editable-field" data-field="stock" data-id="${product.id}">${product.stock.toFixed(2)}</span> <span class="editable-field" data-field="unit" data-id="${product.id}">${product.unit}</span></p>
+                            <p><strong>Цена:</strong> <span class="editable-field" data-field="price" data-id="${product.id}">${product.price.toFixed(2)}</span> EUR <span class="value-secondary">(${(product.price * EXCHANGE_RATE).toFixed(2)} BGN)</span></p>
+                            <p><strong>Стойност:</strong> ${formatValue(product.stock * product.price)}</p>
+                            <p><strong>Категория:</strong> <span class="editable-field" data-field="category" data-id="${product.id}">${product.category || 'Други'}</span></p>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+            currentView = 'products';
+        }
+
+        function showStockInForm() {
+            if (products.length === 0) {
+                contentArea.innerHTML = `
+                    <div class="empty-state">
+                        <p>⚠️ Няма продукти</p>
+                        <p>Първо добавете продукти</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = `
+                <div class="form-container">
+                    <h2>Вноска в склад</h2>
+                    <form id="stock-in-form">
+                        <div class="form-group">
+                            <label for="stock-product">Продукт *</label>
+                            <select id="stock-product" required>
+                                <option value="">Изберете продукт</option>
+            `;
+
+            products.forEach(product => {
+                html += `<option value="${product.id}">${product.name} (${product.stock} ${product.unit})</option>`;
+            });
+
+            html += `
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="stock-quantity">Количество *</label>
+                            <input type="number" id="stock-quantity" step="0.01" required placeholder="0.00">
+                        </div>
+                        <div class="form-group">
+                            <label for="stock-price">Цена на вноската (EUR)</label>
+                            <input type="number" id="stock-price" step="0.01" placeholder="Опционално">
+                        </div>
+                        <div class="form-group">
+                            <label for="stock-note">Бележка</label>
+                            <textarea id="stock-note" rows="3" placeholder="Опционално"></textarea>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="submit-btn">✅ Потвърди вноска</button>
+                            <button type="button" class="cancel-btn" onclick="goBack()">Отказ</button>
+                        </div>
+                    </form>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+
+            document.getElementById('stock-in-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const productId = parseInt(document.getElementById('stock-product').value);
+                const quantity = parseFloat(document.getElementById('stock-quantity').value);
+                const price = parseFloat(document.getElementById('stock-price').value);
+                const note = document.getElementById('stock-note').value;
+
+                const product = products.find(p => p.id === productId);
+                if (product) {
+                    product.stock += quantity;
+                    if (price > 0) {
+                        product.price = price;
+                    }
+                    await window.warehouseDBAPI.updateProduct(productId, { stock: product.stock, price: product.price });
+                    await saveProducts();
+                    await addToHistory('stock_in', productId, product.name, `Вноска: +${quantity} ${product.unit}${note ? ' - ' + note : ''}`);
+                    filterProducts();
+                    alert(`✅ Добавени ${quantity} ${product.unit} от ${product.name}`);
+                    if (currentView === 'categories') {
+                        showCategoriesList();
+                    } else if (selectedCategory) {
+                        showCategoryProducts(selectedCategory);
+                    } else {
+                        showProductsList();
+                    }
+                }
+            });
+        }
+
+        function showStockOutForm() {
+            if (products.length === 0) {
+                contentArea.innerHTML = `
+                    <div class="empty-state">
+                        <p>⚠️ Няма продукти</p>
+                        <p>Първо добавете продукти</p>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = `
+                <div class="form-container">
+                    <h2>Износка от склад</h2>
+                    <form id="stock-out-form">
+                        <div class="form-group">
+                            <label for="out-product">Продукт *</label>
+                            <select id="out-product" required>
+                                <option value="">Изберете продукт</option>
+            `;
+
+            products.forEach(product => {
+                html += `<option value="${product.id}">${product.name} (${product.stock} ${product.unit})</option>`;
+            });
+
+            html += `
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="out-quantity">Количество *</label>
+                            <input type="number" id="out-quantity" step="0.01" required placeholder="0.00">
+                        </div>
+                        <div class="form-group">
+                            <label for="out-note">Бележка</label>
+                            <textarea id="out-note" rows="3" placeholder="Опционално"></textarea>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="submit-btn">✅ Потвърди износка</button>
+                            <button type="button" class="cancel-btn" onclick="goBack()">Отказ</button>
+                        </div>
+                    </form>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+
+            document.getElementById('stock-out-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const productId = parseInt(document.getElementById('out-product').value);
+                const quantity = parseFloat(document.getElementById('out-quantity').value);
+                const note = document.getElementById('out-note').value;
+
+                const product = products.find(p => p.id === productId);
+                if (product) {
+                    if (product.stock < quantity) {
+                        alert(`⚠️ Недостатъчна наличност! Налично: ${product.stock} ${product.unit}`);
+                        return;
+                    }
+                    product.stock -= quantity;
+                    await window.warehouseDBAPI.updateProduct(productId, { stock: product.stock });
+                    await saveProducts();
+                    await addToHistory('stock_out', productId, product.name, `Износка: -${quantity} ${product.unit}${note ? ' - ' + note : ''}`);
+                    filterProducts();
+                    alert(`✅ Извадени ${quantity} ${product.unit} от ${product.name}`);
+                    if (currentView === 'categories') {
+                        showCategoriesList();
+                    } else if (selectedCategory) {
+                        showCategoryProducts(selectedCategory);
+                    } else {
+                        showProductsList();
+                    }
+                }
+            });
+        }
+
+        async function deleteProduct(id) {
+            const product = products.find(p => p.id === id);
+            if (product && confirm('Сигурни ли сте, че искате да изтриете този продукт?')) {
+                await addToHistory('delete', id, product.name, `Изтрит: ${product.name}`);
+                await window.warehouseDBAPI.deleteProduct(id);
+                products = products.filter(p => p.id !== id);
+                filteredProducts = filteredProducts.filter(p => p.id !== id);
+                await saveProducts();
+                if (currentView === 'categories') {
+                    showCategoriesList();
+                } else if (selectedCategory) {
+                    showCategoryProducts(selectedCategory);
+                } else {
+                    showProductsList();
+                }
+            }
+        }
+
+        let editingProductId = null;
+
+        function toggleEditMode(id) {
+            const product = products.find(p => p.id === id);
+            if (!product) return;
+
+            if (editingProductId === id) {
+                // Запазваме промените
+                saveProductFromInline(id);
+                editingProductId = null;
+            } else {
+                // Започваме редактиране
+                if (editingProductId !== null) {
+                    // Запазваме предишния продукт ако има такъв
+                    saveProductFromInline(editingProductId);
+                }
+                editingProductId = id;
+                enableInlineEditing(id);
+            }
+        }
+
+        function enableInlineEditing(id) {
+            const product = products.find(p => p.id === id);
+            if (!product) return;
+
+            const card = document.getElementById(`product-card-${id}`);
+            if (!card) return;
+
+            // Име
+            const nameEl = card.querySelector('[data-field="name"]');
+            if (nameEl) {
+                const oldValue = nameEl.textContent;
+                nameEl.innerHTML = `<input type="text" class="inline-input" value="${oldValue}" data-original="${oldValue}">`;
+            }
+
+            // Код
+            const codeEl = card.querySelector('[data-field="code"]');
+            if (codeEl) {
+                const oldValue = codeEl.textContent === 'Няма' ? '' : codeEl.textContent;
+                codeEl.innerHTML = `<input type="text" class="inline-input" value="${oldValue}" data-original="${oldValue}">`;
+            }
+
+            // Наличност
+            const stockEl = card.querySelector('[data-field="stock"]');
+            if (stockEl) {
+                const oldValue = stockEl.textContent;
+                stockEl.innerHTML = `<input type="number" class="inline-input" step="0.01" value="${oldValue}" data-original="${oldValue}">`;
+            }
+
+            // Мерна единица
+            const unitEl = card.querySelector('[data-field="unit"]');
+            if (unitEl) {
+                const oldValue = unitEl.textContent;
+                const units = ['бр.', 'кг', 'л', 'м', 'м²'];
+                unitEl.innerHTML = `<select class="inline-select" data-original="${oldValue}">${units.map(u => `<option value="${u}" ${u === oldValue ? 'selected' : ''}>${u}</option>`).join('')}</select>`;
+            }
+
+            // Цена
+            const priceEl = card.querySelector('[data-field="price"]');
+            if (priceEl) {
+                const oldValue = priceEl.textContent;
+                priceEl.innerHTML = `<input type="number" class="inline-input" step="0.01" value="${oldValue}" data-original="${oldValue}">`;
+            }
+
+            // Категория
+            const categoryEl = card.querySelector('[data-field="category"]');
+            if (categoryEl) {
+                const oldValue = categoryEl.textContent;
+                const categories = ['Плодове и Зеленчуци', 'Млечни Продукти', 'Напитки', 'Колбаси', 'Захарни Изделия', 'Солени Храни', 'Месо', 'Хлебни Изделия', 'Зърнени Продукти', 'Консерви', 'Замразени Продукти', 'Подправки и Сосове', 'Мазнини и Масла'];
+                categoryEl.innerHTML = `<select class="inline-select" data-original="${oldValue}">${categories.map(c => `<option value="${c}" ${c === oldValue ? 'selected' : ''}>${c}</option>`).join('')}</select>`;
+            }
+
+            // Променяме бутона за редактиране
+            const editBtn = card.querySelector('.edit-btn');
+            if (editBtn) {
+                editBtn.textContent = '💾';
+                editBtn.title = 'Запази';
+            }
+        }
+
+        async function saveProductFromInline(id) {
+            const product = products.find(p => p.id === id);
+            if (!product) return;
+
+            const card = document.getElementById(`product-card-${id}`);
+            if (!card) return;
+
+            const oldCategory = product.category || 'Други';
+
+            // Име
+            const nameInput = card.querySelector('[data-field="name"] input');
+            if (nameInput) {
+                product.name = nameInput.value;
+            }
+
+            // Код
+            const codeInput = card.querySelector('[data-field="code"] input');
+            if (codeInput) {
+                product.code = codeInput.value || '';
+            }
+
+            // Наличност
+            const stockInput = card.querySelector('[data-field="stock"] input');
+            if (stockInput) {
+                product.stock = parseFloat(stockInput.value) || 0;
+            }
+
+            // Мерна единица
+            const unitSelect = card.querySelector('[data-field="unit"] select');
+            if (unitSelect) {
+                product.unit = unitSelect.value;
+            }
+
+            // Цена (в EUR)
+            const priceInput = card.querySelector('[data-field="price"] input');
+            if (priceInput) {
+                product.price = parseFloat(priceInput.value) || 0;
+            }
+
+            // Категория
+            const categorySelect = card.querySelector('[data-field="category"] select');
+            if (categorySelect) {
+                product.category = categorySelect.value;
+            }
+
+            await window.warehouseDBAPI.updateProduct(id, product);
+            await saveProducts();
+            await addToHistory('edit', id, product.name, `Редактиран: ${product.name}`);
+            
+            // Актуализираме стойността (цената е в EUR)
+            const valueEl = card.querySelector('.value-primary');
+            if (valueEl) {
+                const totalEur = product.stock * product.price;
+                valueEl.parentElement.innerHTML = formatValue(totalEur);
+            }
+
+            // Връщаме полетата към нормален вид
+            const nameEl = card.querySelector('[data-field="name"]');
+            if (nameEl) nameEl.textContent = product.name;
+
+            const codeEl = card.querySelector('[data-field="code"]');
+            if (codeEl) codeEl.textContent = product.code || 'Няма';
+
+            const stockEl = card.querySelector('[data-field="stock"]');
+            if (stockEl) stockEl.textContent = product.stock.toFixed(2);
+
+            const unitEl = card.querySelector('[data-field="unit"]');
+            if (unitEl) unitEl.textContent = product.unit;
+
+            const priceEl = card.querySelector('[data-field="price"]');
+            if (priceEl) {
+                priceEl.textContent = product.price.toFixed(2);
+                // Актуализираме показването на цената с BGN еквивалент
+                const priceParent = priceEl.parentElement;
+                if (priceParent && priceParent.textContent.includes('Цена:')) {
+                    priceParent.innerHTML = `<strong>Цена:</strong> <span class="editable-field" data-field="price" data-id="${product.id}">${product.price.toFixed(2)}</span> EUR <span class="value-secondary">(${(product.price * EXCHANGE_RATE).toFixed(2)} BGN)</span>`;
+                }
+            }
+
+            const categoryEl = card.querySelector('[data-field="category"]');
+            if (categoryEl) categoryEl.textContent = product.category || 'Други';
+
+            // Връщаме бутона
+            const editBtn = card.querySelector('.edit-btn');
+            if (editBtn) {
+                editBtn.textContent = '✏️';
+                editBtn.title = 'Редактирай';
+            }
+
+            // Актуализираме изгледа ако категорията е променена
+            const newCategory = product.category || 'Други';
+            if (oldCategory !== newCategory) {
+                if (currentView === 'categories') {
+                    showCategoriesList();
+                } else if (selectedCategory === oldCategory) {
+                    showCategoryProducts(newCategory);
+                    selectedCategory = newCategory;
+                } else {
+                    showCategoriesList();
+                }
+            } else {
+                // Просто актуализираме текущия изглед
+                if (currentView === 'categories') {
+                    showCategoriesList();
+                } else if (selectedCategory) {
+                    showCategoryProducts(selectedCategory);
+                } else {
+                    showProductsList();
+                }
+            }
+        }
+
+        function goBack() {
+            if (currentView === 'categories') {
+                showCategoriesList();
+            } else if (selectedCategory) {
+                showCategoryProducts(selectedCategory);
+            } else {
+                showCategoriesList();
+            }
+        }
+
+        function updatePricePreview(eurPrice) {
+            const preview = document.getElementById('price-preview');
+            if (preview && eurPrice && parseFloat(eurPrice) > 0) {
+                const bgnPrice = parseFloat(eurPrice) * EXCHANGE_RATE;
+                preview.textContent = `≈ ${bgnPrice.toFixed(2)} BGN`;
+                preview.style.display = 'block';
+            } else if (preview) {
+                preview.style.display = 'none';
+            }
+        }
+
+        function showAllProducts() {
+            selectedCategory = null;
+            const categoryIcon = '📊';
+            
+            if (products.length === 0) {
+                contentArea.innerHTML = `
+                    <div class="empty-state">
+                        <p>📦 Няма продукти в склада</p>
+                        <button class="action-button" onclick="showCategoriesList()">← Назад към категориите</button>
+                    </div>
+                `;
+                return;
+            }
+
+            // Изчисляваме общата стойност
+            const totalValueEur = products.reduce((sum, p) => sum + (p.stock * p.price), 0);
+            const totalStock = products.reduce((sum, p) => sum + p.stock, 0);
+
+            let html = `
+                <div class="products-list">
+                    <div class="breadcrumb">
+                        <button class="breadcrumb-btn" onclick="showCategoriesList()">← Категории</button>
+                        <span class="breadcrumb-separator">/</span>
+                        <span class="breadcrumb-current">${categoryIcon} ОБЩО</span>
+                    </div>
+                    <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; color: white;">
+                        <h2 style="color: white; margin: 0 0 1rem 0;">${categoryIcon} ОБЩО - Всички продукти</h2>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                            <div>
+                                <p style="margin: 0; opacity: 0.9;">Брой продукти</p>
+                                <p style="margin: 0.5rem 0 0 0; font-size: 1.5rem; font-weight: bold;">${products.length}</p>
+                            </div>
+                            <div>
+                                <p style="margin: 0; opacity: 0.9;">Обща наличност</p>
+                                <p style="margin: 0.5rem 0 0 0; font-size: 1.5rem; font-weight: bold;">${totalStock.toFixed(2)}</p>
+                            </div>
+                            <div>
+                                <p style="margin: 0; opacity: 0.9;">Обща стойност</p>
+                                <p style="margin: 0.5rem 0 0 0; font-size: 1.5rem; font-weight: bold; color: #fbbf24;">${formatValue(totalValueEur)}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <h2>Всички продукти (${products.length})</h2>
+                    <div class="products-grid">
+            `;
+
+            products.forEach(product => {
+                const isLowStock = product.stock <= lowStockThreshold;
+                html += `
+                    <div class="product-card" id="product-card-${product.id}" style="position: relative; ${isLowStock ? 'border-left: 4px solid #ef4444;' : ''}">
+                        <input type="checkbox" onchange="toggleProductSelection(${product.id})" style="position: absolute; top: 0.5rem; left: 0.5rem; width: 20px; height: 20px; cursor: pointer; z-index: 10;">
+                        <div class="product-header">
+                            <h3 class="editable-field" data-field="name" data-id="${product.id}">${product.name} ${isLowStock ? '⚠️' : ''}</h3>
+                            <div class="product-badge">${product.category || 'Други'}</div>
+                            <div class="product-actions">
+                                <button class="edit-btn" onclick="toggleEditMode(${product.id})" title="Редактирай">✏️</button>
+                                <button class="delete-btn" onclick="deleteProduct(${product.id})" title="Изтрий">🗑️</button>
+                            </div>
+                        </div>
+                        <div class="product-info">
+                            <p><strong>Код:</strong> <span class="editable-field" data-field="code" data-id="${product.id}">${product.code || 'Няма'}</span></p>
+                            <p><strong>Наличност:</strong> <span class="stock-value editable-field" data-field="stock" data-id="${product.id}">${product.stock.toFixed(2)}</span> <span class="editable-field" data-field="unit" data-id="${product.id}">${product.unit}</span></p>
+                            <p><strong>Цена:</strong> <span class="editable-field" data-field="price" data-id="${product.id}">${product.price.toFixed(2)}</span> EUR <span class="value-secondary">(${(product.price * EXCHANGE_RATE).toFixed(2)} BGN)</span></p>
+                            <p><strong>Стойност:</strong> ${formatValue(product.stock * product.price)}</p>
+                            <p><strong>Категория:</strong> <span class="editable-field" data-field="category" data-id="${product.id}">${product.category || 'Други'}</span></p>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+            currentView = 'products';
+        }
+
+        // Глобални функции за достъп от HTML
+        window.toggleEditMode = toggleEditMode;
+        window.deleteProduct = deleteProduct;
+        window.showProductsList = showProductsList;
+        window.showCategoriesList = showCategoriesList;
+        window.showCategoryProducts = showCategoryProducts;
+        window.showAllProducts = showAllProducts;
+        window.goBack = goBack;
+        window.updatePricePreview = updatePricePreview;
+
+        async function saveProducts() {
+            try {
+                await window.warehouseDBAPI.bulkUpdateProducts(products);
+            } catch (err) {
+                console.error('❌ Грешка при запазване на продукти:', err);
+            }
+        }
+
+        async function loadSampleProducts() {
+            // Изчистваме търсачката при зареждане на нови продукти
+            searchInput.value = '';
+            filteredProducts = products;
+            
+            // Премахваме всички продукти от категория "Други", които НЕ са пирони
+            // Оставяме само пироните в категория "Други"
+            products = products.filter(p => {
+                if (p.category === 'Други') {
+                    // Оставяме само продукти, които започват с "Пирон" в името
+                    return p.name && p.name.toLowerCase().includes('пирон');
+                }
+                return true; // Оставяме всички продукти от другите категории
+            });
+            
+            const sampleProducts = [
+                // Плодове и Зеленчуци (цени в EUR)
+                { name: 'Домати', category: 'Плодове и Зеленчуци', code: 'FV001', unit: 'кг', price: 1.78, stock: 45 },
+                { name: 'Краставици', category: 'Плодове и Зеленчуци', code: 'FV002', unit: 'кг', price: 1.53, stock: 40 },
+                { name: 'Червен пипер', category: 'Плодове и Зеленчуци', code: 'FV003', unit: 'кг', price: 2.55, stock: 30 },
+                { name: 'Моркови', category: 'Плодове и Зеленчуци', code: 'FV004', unit: 'кг', price: 1.02, stock: 60 },
+                { name: 'Картофи', category: 'Плодове и Зеленчуци', code: 'FV005', unit: 'кг', price: 0.76, stock: 120 },
+                { name: 'Лук', category: 'Плодове и Зеленчуци', code: 'FV006', unit: 'кг', price: 1.17, stock: 50 },
+                { name: 'Чесън', category: 'Плодове и Зеленчуци', code: 'FV007', unit: 'кг', price: 4.60, stock: 20 },
+                { name: 'Ябълки', category: 'Плодове и Зеленчуци', code: 'FV008', unit: 'кг', price: 1.43, stock: 70 },
+                { name: 'Портокали', category: 'Плодове и Зеленчуци', code: 'FV009', unit: 'кг', price: 1.78, stock: 55 },
+                { name: 'Банани', category: 'Плодове и Зеленчуци', code: 'FV010', unit: 'кг', price: 2.04, stock: 60 },
+                { name: 'Лимони', category: 'Плодове и Зеленчуци', code: 'FV011', unit: 'кг', price: 2.55, stock: 25 },
+                { name: 'Грозде', category: 'Плодове и Зеленчуци', code: 'FV012', unit: 'кг', price: 2.30, stock: 35 },
+                { name: 'Череши', category: 'Плодове и Зеленчуци', code: 'FV013', unit: 'кг', price: 3.57, stock: 20 },
+                { name: 'Ягоди', category: 'Плодове и Зеленчуци', code: 'FV014', unit: 'кг', price: 4.09, stock: 15 },
+                { name: 'Зеле', category: 'Плодове и Зеленчуци', code: 'FV015', unit: 'кг', price: 0.66, stock: 40 },
+                { name: 'Царевица', category: 'Плодове и Зеленчуци', code: 'FV016', unit: 'бр.', price: 0.25, stock: 80 },
+                { name: 'Тиквички', category: 'Плодове и Зеленчуци', code: 'FV017', unit: 'кг', price: 1.53, stock: 30 },
+                { name: 'Патладжан', category: 'Плодове и Зеленчуци', code: 'FV018', unit: 'кг', price: 2.04, stock: 25 },
+                { name: 'Броколи', category: 'Плодове и Зеленчуци', code: 'FV019', unit: 'кг', price: 2.55, stock: 20 },
+                { name: 'Цветно зеле', category: 'Плодове и Зеленчуци', code: 'FV020', unit: 'кг', price: 1.78, stock: 25 },
+                
+                // Млечни Продукти (цени в EUR)
+                { name: 'Прясно мляко 1л', category: 'Млечни Продукти', code: 'ML001', unit: 'бр.', price: 1.27, stock: 80 },
+                { name: 'Прясно мляко 2л', category: 'Млечни Продукти', code: 'ML002', unit: 'бр.', price: 2.19, stock: 60 },
+                { name: 'Кисело мляко', category: 'Млечни Продукти', code: 'ML003', unit: 'кг', price: 2.04, stock: 50 },
+                { name: 'Бяло сирене', category: 'Млечни Продукти', code: 'ML004', unit: 'кг', price: 5.11, stock: 35 },
+                { name: 'Кашкавал', category: 'Млечни Продукти', code: 'ML005', unit: 'кг', price: 7.15, stock: 30 },
+                { name: 'Масло', category: 'Млечни Продукти', code: 'ML006', unit: 'кг', price: 5.62, stock: 25 },
+                { name: 'Сметана', category: 'Млечни Продукти', code: 'ML007', unit: 'кг', price: 2.81, stock: 40 },
+                { name: 'Йогурт', category: 'Млечни Продукти', code: 'ML008', unit: 'бр.', price: 0.66, stock: 150 },
+                { name: 'Извара', category: 'Млечни Продукти', code: 'ML009', unit: 'кг', price: 3.57, stock: 30 },
+                { name: 'Сирене Фета', category: 'Млечни Продукти', code: 'ML010', unit: 'кг', price: 6.13, stock: 20 },
+                { name: 'Яйца клас А 10бр', category: 'Млечни Продукти', code: 'ML011', unit: 'бр.', price: 1.27, stock: 100 },
+                { name: 'Яйца клас А 30бр', category: 'Млечни Продукти', code: 'ML012', unit: 'бр.', price: 3.57, stock: 50 },
+                { name: 'Млечен крем', category: 'Млечни Продукти', code: 'ML013', unit: 'бр.', price: 1.53, stock: 40 },
+                { name: 'Сметана за готвене', category: 'Млечни Продукти', code: 'ML014', unit: 'бр.', price: 1.02, stock: 60 },
+                
+                // Напитки (цени в EUR)
+                { name: 'Минерална вода 1.5л', category: 'Напитки', code: 'DR001', unit: 'бр.', price: 0.61, stock: 200 },
+                { name: 'Минерална вода 0.5л', category: 'Напитки', code: 'DR002', unit: 'бр.', price: 0.40, stock: 300 },
+                { name: 'Кола 2л', category: 'Напитки', code: 'DR003', unit: 'бр.', price: 1.53, stock: 150 },
+                { name: 'Кола 0.5л', category: 'Напитки', code: 'DR004', unit: 'бр.', price: 0.76, stock: 200 },
+                { name: 'Фанта 2л', category: 'Напитки', code: 'DR005', unit: 'бр.', price: 1.53, stock: 120 },
+                { name: 'Спрайт 2л', category: 'Напитки', code: 'DR006', unit: 'бр.', price: 1.53, stock: 120 },
+                { name: 'Сок портокал 1л', category: 'Напитки', code: 'DR007', unit: 'бр.', price: 1.53, stock: 100 },
+                { name: 'Сок ябълка 1л', category: 'Напитки', code: 'DR008', unit: 'бр.', price: 1.43, stock: 100 },
+                { name: 'Сок праскова 1л', category: 'Напитки', code: 'DR009', unit: 'бр.', price: 1.53, stock: 80 },
+                { name: 'Кафе Lavazza 250г', category: 'Напитки', code: 'DR010', unit: 'бр.', price: 4.60, stock: 40 },
+                { name: 'Кафе Jacobs 200г', category: 'Напитки', code: 'DR011', unit: 'бр.', price: 3.57, stock: 50 },
+                { name: 'Чай Липтон 100бр', category: 'Напитки', code: 'DR012', unit: 'бр.', price: 2.55, stock: 60 },
+                { name: 'Чай билков 20бр', category: 'Напитки', code: 'DR013', unit: 'бр.', price: 1.53, stock: 80 },
+                { name: 'Бира Загорка 0.5л', category: 'Напитки', code: 'DR014', unit: 'бр.', price: 0.66, stock: 250 },
+                { name: 'Бира Каменица 0.5л', category: 'Напитки', code: 'DR015', unit: 'бр.', price: 0.71, stock: 200 },
+                { name: 'Вино червено 0.75л', category: 'Напитки', code: 'DR016', unit: 'бр.', price: 5.11, stock: 70 },
+                { name: 'Вино бяло 0.75л', category: 'Напитки', code: 'DR017', unit: 'бр.', price: 4.60, stock: 60 },
+                { name: 'Ракия 0.5л', category: 'Напитки', code: 'DR018', unit: 'бр.', price: 6.64, stock: 40 },
+                { name: 'Уиски 0.7л', category: 'Напитки', code: 'DR019', unit: 'бр.', price: 12.78, stock: 20 },
+                { name: 'Водка 0.7л', category: 'Напитки', code: 'DR020', unit: 'бр.', price: 8.18, stock: 25 },
+                
+                // Колбаси (цени в EUR)
+                { name: 'Луканка', category: 'Колбаси', code: 'CL001', unit: 'кг', price: 8.69, stock: 25 },
+                { name: 'Суджук', category: 'Колбаси', code: 'CL002', unit: 'кг', price: 9.71, stock: 20 },
+                { name: 'Шунка', category: 'Колбаси', code: 'CL003', unit: 'кг', price: 9.20, stock: 30 },
+                { name: 'Бекон', category: 'Колбаси', code: 'CL004', unit: 'кг', price: 8.43, stock: 25 },
+                { name: 'Салам', category: 'Колбаси', code: 'CL005', unit: 'кг', price: 8.18, stock: 30 },
+                { name: 'Пастърма', category: 'Колбаси', code: 'CL006', unit: 'кг', price: 10.22, stock: 15 },
+                { name: 'Кайма', category: 'Колбаси', code: 'CL007', unit: 'кг', price: 7.66, stock: 35 },
+                { name: 'Кренвирш', category: 'Колбаси', code: 'CL008', unit: 'кг', price: 7.15, stock: 30 },
+                { name: 'Франкфуртски', category: 'Колбаси', code: 'CL009', unit: 'кг', price: 6.64, stock: 40 },
+                { name: 'Бут', category: 'Колбаси', code: 'CL010', unit: 'кг', price: 7.41, stock: 25 },
+                
+                // Захарни Изделия (цени в EUR)
+                { name: 'Шоколад Милка', category: 'Захарни Изделия', code: 'SW001', unit: 'бр.', price: 1.53, stock: 120 },
+                { name: 'Шоколад Линд', category: 'Захарни Изделия', code: 'SW002', unit: 'бр.', price: 1.78, stock: 80 },
+                { name: 'Бонбони Ментос', category: 'Захарни Изделия', code: 'SW003', unit: 'бр.', price: 1.27, stock: 100 },
+                { name: 'Бонбони Харбо', category: 'Захарни Изделия', code: 'SW004', unit: 'бр.', price: 2.04, stock: 60 },
+                { name: 'Бисквити Орео', category: 'Захарни Изделия', code: 'SW005', unit: 'бр.', price: 2.04, stock: 90 },
+                { name: 'Бисквити Льоо', category: 'Захарни Изделия', code: 'SW006', unit: 'бр.', price: 1.53, stock: 100 },
+                { name: 'Вафли', category: 'Захарни Изделия', code: 'SW007', unit: 'бр.', price: 1.43, stock: 80 },
+                { name: 'Торта шоколадова', category: 'Захарни Изделия', code: 'SW008', unit: 'бр.', price: 8.69, stock: 15 },
+                { name: 'Торта ванилова', category: 'Захарни Изделия', code: 'SW009', unit: 'бр.', price: 8.18, stock: 12 },
+                { name: 'Мед', category: 'Захарни Изделия', code: 'SW010', unit: 'кг', price: 8.69, stock: 25 },
+                { name: 'Мармалад', category: 'Захарни Изделия', code: 'SW011', unit: 'бр.', price: 1.78, stock: 50 },
+                { name: 'Конфитюр', category: 'Захарни Изделия', code: 'SW012', unit: 'бр.', price: 1.68, stock: 60 },
+                { name: 'Сладолед', category: 'Захарни Изделия', code: 'SW013', unit: 'бр.', price: 2.55, stock: 80 },
+                { name: 'Печива', category: 'Захарни Изделия', code: 'SW014', unit: 'бр.', price: 1.02, stock: 100 },
+                { name: 'Кекс', category: 'Захарни Изделия', code: 'SW015', unit: 'бр.', price: 1.27, stock: 70 },
+                
+                // Солени Храни (цени в EUR)
+                { name: 'Макарони', category: 'Солени Храни', code: 'SL001', unit: 'кг', price: 1.53, stock: 80 },
+                { name: 'Спагети', category: 'Солени Храни', code: 'SL002', unit: 'кг', price: 1.78, stock: 70 },
+                { name: 'Пенне', category: 'Солени Храни', code: 'SL003', unit: 'кг', price: 1.68, stock: 60 },
+                { name: 'Фузили', category: 'Солени Храни', code: 'SL004', unit: 'кг', price: 1.63, stock: 65 },
+                { name: 'Чипс Lays', category: 'Солени Храни', code: 'SL005', unit: 'бр.', price: 1.53, stock: 100 },
+                { name: 'Чипс Pringles', category: 'Солени Храни', code: 'SL006', unit: 'бр.', price: 2.04, stock: 80 },
+                { name: 'Фъстъци', category: 'Солени Храни', code: 'SL007', unit: 'кг', price: 6.64, stock: 30 },
+                { name: 'Слънчогледови семки', category: 'Солени Храни', code: 'SL008', unit: 'кг', price: 2.55, stock: 50 },
+                { name: 'Крекер', category: 'Солени Храни', code: 'SL009', unit: 'бр.', price: 1.27, stock: 90 },
+                { name: 'Соленки', category: 'Солени Храни', code: 'SL010', unit: 'бр.', price: 1.02, stock: 100 },
+                
+                // Месо (цени в EUR)
+                { name: 'Свинско филе', category: 'Месо', code: 'MS001', unit: 'кг', price: 7.15, stock: 35 },
+                { name: 'Свинско плешка', category: 'Месо', code: 'MS002', unit: 'кг', price: 6.13, stock: 40 },
+                { name: 'Свинска кайма', category: 'Месо', code: 'MS003', unit: 'кг', price: 6.64, stock: 30 },
+                { name: 'Телешко филе', category: 'Месо', code: 'MS004', unit: 'кг', price: 10.22, stock: 20 },
+                { name: 'Телешка кайма', category: 'Месо', code: 'MS005', unit: 'кг', price: 9.71, stock: 25 },
+                { name: 'Пилешки гърди', category: 'Месо', code: 'MS006', unit: 'кг', price: 5.11, stock: 50 },
+                { name: 'Пилешки бутчета', category: 'Месо', code: 'MS007', unit: 'кг', price: 4.09, stock: 60 },
+                { name: 'Пилешко филе', category: 'Месо', code: 'MS008', unit: 'кг', price: 5.62, stock: 45 },
+                { name: 'Пилешка кайма', category: 'Месо', code: 'MS009', unit: 'кг', price: 4.85, stock: 40 },
+                { name: 'Пилешко цяло', category: 'Месо', code: 'MS010', unit: 'кг', price: 4.34, stock: 30 },
+                
+                // Хлебни Изделия (цени в EUR)
+                { name: 'Бял хляб', category: 'Хлебни Изделия', code: 'BR001', unit: 'бр.', price: 1.02, stock: 60 },
+                { name: 'Черен хляб', category: 'Хлебни Изделия', code: 'BR002', unit: 'бр.', price: 1.27, stock: 50 },
+                { name: 'Пълнозърнест хляб', category: 'Хлебни Изделия', code: 'BR003', unit: 'бр.', price: 1.43, stock: 40 },
+                { name: 'Багет', category: 'Хлебни Изделия', code: 'BR004', unit: 'бр.', price: 0.76, stock: 40 },
+                { name: 'Пити', category: 'Хлебни Изделия', code: 'BR005', unit: 'бр.', price: 0.45, stock: 120 },
+                { name: 'Кифли', category: 'Хлебни Изделия', code: 'BR006', unit: 'бр.', price: 0.51, stock: 100 },
+                { name: 'Кроасани', category: 'Хлебни Изделия', code: 'BR007', unit: 'бр.', price: 0.66, stock: 80 },
+                { name: 'Тостов хляб', category: 'Хлебни Изделия', code: 'BR008', unit: 'бр.', price: 1.17, stock: 50 },
+                { name: 'Хлебчета', category: 'Хлебни Изделия', code: 'BR009', unit: 'бр.', price: 0.40, stock: 100 },
+                { name: 'Пица тесто', category: 'Хлебни Изделия', code: 'BR010', unit: 'бр.', price: 2.04, stock: 30 },
+                
+                // Зърнени Продукти (цени в EUR)
+                { name: 'Ориз', category: 'Зърнени Продукти', code: 'GR001', unit: 'кг', price: 2.04, stock: 100 },
+                { name: 'Леща', category: 'Зърнени Продукти', code: 'GR002', unit: 'кг', price: 2.55, stock: 50 },
+                { name: 'Боб', category: 'Зърнени Продукти', code: 'GR003', unit: 'кг', price: 2.30, stock: 45 },
+                { name: 'Грах', category: 'Зърнени Продукти', code: 'GR004', unit: 'кг', price: 2.19, stock: 55 },
+                { name: 'Брашно тип 500', category: 'Зърнени Продукти', code: 'GR005', unit: 'кг', price: 1.02, stock: 120 },
+                { name: 'Брашно тип 550', category: 'Зърнени Продукти', code: 'GR006', unit: 'кг', price: 1.12, stock: 100 },
+                { name: 'Овесени ядки', category: 'Зърнени Продукти', code: 'GR007', unit: 'кг', price: 1.78, stock: 40 },
+                { name: 'Ечемик', category: 'Зърнени Продукти', code: 'GR008', unit: 'кг', price: 1.53, stock: 50 },
+                { name: 'Пшеница', category: 'Зърнени Продукти', code: 'GR009', unit: 'кг', price: 1.27, stock: 60 },
+                { name: 'Семена слънчоглед', category: 'Зърнени Продукти', code: 'GR010', unit: 'кг', price: 3.06, stock: 30 },
+                
+                // Консерви (цени в EUR)
+                { name: 'Консерва домати 400г', category: 'Консерви', code: 'CN001', unit: 'бр.', price: 1.27, stock: 100 },
+                { name: 'Консерва грах 400г', category: 'Консерви', code: 'CN002', unit: 'бр.', price: 1.17, stock: 80 },
+                { name: 'Консерва боб 400г', category: 'Консерви', code: 'CN003', unit: 'бр.', price: 1.22, stock: 70 },
+                { name: 'Консерва риба тон 160г', category: 'Консерви', code: 'CN004', unit: 'бр.', price: 2.55, stock: 60 },
+                { name: 'Консерва сардини 120г', category: 'Консерви', code: 'CN005', unit: 'бр.', price: 2.04, stock: 50 },
+                { name: 'Консерва месо 340г', category: 'Консерви', code: 'CN006', unit: 'бр.', price: 3.57, stock: 45 },
+                { name: 'Консерва царевица 340г', category: 'Консерви', code: 'CN007', unit: 'бр.', price: 1.12, stock: 90 },
+                { name: 'Консерва гъби 400г', category: 'Консерви', code: 'CN008', unit: 'бр.', price: 2.30, stock: 40 },
+                { name: 'Консерва чушка 680г', category: 'Консерви', code: 'CN009', unit: 'бр.', price: 2.04, stock: 35 },
+                { name: 'Консерва лютеница 680г', category: 'Консерви', code: 'CN010', unit: 'бр.', price: 1.78, stock: 50 },
+                { name: 'Консерва доматен сос 400г', category: 'Консерви', code: 'CN011', unit: 'бр.', price: 1.02, stock: 80 },
+                { name: 'Консерва доматен сок 1л', category: 'Консерви', code: 'CN012', unit: 'бр.', price: 1.53, stock: 60 },
+                
+                // Замразени Продукти (цени в EUR)
+                { name: 'Замразен грах 450г', category: 'Замразени Продукти', code: 'FR001', unit: 'бр.', price: 2.04, stock: 60 },
+                { name: 'Замразена царевица 450г', category: 'Замразени Продукти', code: 'FR002', unit: 'бр.', price: 1.78, stock: 70 },
+                { name: 'Замразен микс зеленчуци 450г', category: 'Замразени Продукти', code: 'FR003', unit: 'бр.', price: 2.30, stock: 50 },
+                { name: 'Замразени картофи 750г', category: 'Замразени Продукти', code: 'FR004', unit: 'бр.', price: 2.04, stock: 55 },
+                { name: 'Замразени броколи 450г', category: 'Замразени Продукти', code: 'FR005', unit: 'бр.', price: 2.55, stock: 40 },
+                { name: 'Замразени плодове 450г', category: 'Замразени Продукти', code: 'FR006', unit: 'бр.', price: 3.06, stock: 35 },
+                { name: 'Замразено пилешко филе 500г', category: 'Замразени Продукти', code: 'FR007', unit: 'бр.', price: 3.57, stock: 45 },
+                { name: 'Замразени рибени филета 400г', category: 'Замразени Продукти', code: 'FR008', unit: 'бр.', price: 4.09, stock: 30 },
+                { name: 'Замразена пица 350г', category: 'Замразени Продукти', code: 'FR009', unit: 'бр.', price: 2.55, stock: 50 },
+                { name: 'Замразени кюфтета 500г', category: 'Замразени Продукти', code: 'FR010', unit: 'бр.', price: 3.06, stock: 40 },
+                { name: 'Замразени палачинки 400г', category: 'Замразени Продукти', code: 'FR011', unit: 'бр.', price: 2.04, stock: 35 },
+                { name: 'Замразен сладолед 500мл', category: 'Замразени Продукти', code: 'FR012', unit: 'бр.', price: 2.55, stock: 70 },
+                
+                // Подправки и Сосове (цени в EUR)
+                { name: 'Сол', category: 'Подправки и Сосове', code: 'SP001', unit: 'кг', price: 0.45, stock: 60 },
+                { name: 'Захар бяла', category: 'Подправки и Сосове', code: 'SP002', unit: 'кг', price: 1.27, stock: 100 },
+                { name: 'Захар кафява', category: 'Подправки и Сосове', code: 'SP003', unit: 'кг', price: 2.04, stock: 40 },
+                { name: 'Черен пипер', category: 'Подправки и Сосове', code: 'SP004', unit: 'кг', price: 5.11, stock: 20 },
+                { name: 'Червен пипер', category: 'Подправки и Сосове', code: 'SP005', unit: 'кг', price: 4.60, stock: 25 },
+                { name: 'Кетчуп Хайнц', category: 'Подправки и Сосове', code: 'SP006', unit: 'бр.', price: 1.78, stock: 80 },
+                { name: 'Майонеза', category: 'Подправки и Сосове', code: 'SP007', unit: 'бр.', price: 2.04, stock: 70 },
+                { name: 'Горчица', category: 'Подправки и Сосове', code: 'SP008', unit: 'бр.', price: 1.27, stock: 60 },
+                { name: 'Соев сос', category: 'Подправки и Сосове', code: 'SP009', unit: 'бр.', price: 1.53, stock: 50 },
+                { name: 'Оцет', category: 'Подправки и Сосове', code: 'SP010', unit: 'л', price: 1.02, stock: 40 },
+                { name: 'Ванилия', category: 'Подправки и Сосове', code: 'SP011', unit: 'бр.', price: 1.53, stock: 30 },
+                { name: 'Корица', category: 'Подправки и Сосове', code: 'SP012', unit: 'кг', price: 6.64, stock: 15 },
+                { name: 'Куркума', category: 'Подправки и Сосове', code: 'SP013', unit: 'кг', price: 8.18, stock: 12 },
+                { name: 'Босилек', category: 'Подправки и Сосове', code: 'SP014', unit: 'бр.', price: 1.02, stock: 35 },
+                { name: 'Орегано', category: 'Подправки и Сосове', code: 'SP015', unit: 'бр.', price: 1.02, stock: 30 },
+                
+                // Мазнини и Масла (цени в EUR)
+                { name: 'Слънчогледово олио 1л', category: 'Мазнини и Масла', code: 'OL001', unit: 'бр.', price: 2.55, stock: 80 },
+                { name: 'Слънчогледово олио 2л', category: 'Мазнини и Масла', code: 'OL002', unit: 'бр.', price: 4.60, stock: 60 },
+                { name: 'Зехтин 0.5л', category: 'Мазнини и Масла', code: 'OL003', unit: 'бр.', price: 7.15, stock: 30 },
+                { name: 'Зехтин 1л', category: 'Мазнини и Масла', code: 'OL004', unit: 'бр.', price: 12.78, stock: 20 },
+                { name: 'Маргарин', category: 'Мазнини и Масла', code: 'OL005', unit: 'кг', price: 2.30, stock: 50 },
+                { name: 'Рафинирано олио 1л', category: 'Мазнини и Масла', code: 'OL006', unit: 'бр.', price: 2.30, stock: 70 },
+                { name: 'Олио за салата 0.5л', category: 'Мазнини и Масла', code: 'OL007', unit: 'бр.', price: 3.06, stock: 40 },
+                
+                // Други (само пирони)
+                { name: 'Пирони малки 20мм', category: 'Други', code: 'OT001', unit: 'бр.', price: 0.05, stock: 500 },
+                { name: 'Пирони средни 30мм', category: 'Други', code: 'OT002', unit: 'бр.', price: 0.08, stock: 400 },
+                { name: 'Пирони големи 40мм', category: 'Други', code: 'OT003', unit: 'бр.', price: 0.12, stock: 300 },
+                { name: 'Пирони много големи 50мм', category: 'Други', code: 'OT004', unit: 'бр.', price: 0.15, stock: 200 }
+            ];
+
+            // Добавяме продуктите с уникални ID
+            let baseId = Date.now();
+            try {
+                const productsToAdd = sampleProducts.map((product, index) => ({
+                    id: baseId + index,
+                    name: product.name,
+                    category: product.category,
+                    code: product.code,
+                    unit: product.unit,
+                    price: product.price,
+                    stock: product.stock
+                }));
+                
+                // Добавяме всички продукти в IndexedDB
+                for (const product of productsToAdd) {
+                    await window.warehouseDBAPI.addProduct(product);
+                    products.push(product);
+                }
+                
+                await saveProducts();
+                filteredProducts = products; // Актуализираме филтрираните продукти
+                alert(`✅ Добавени ${sampleProducts.length} продукти в склада!`);
+                showCategoriesList();
+            } catch (err) {
+                console.error('❌ Грешка при зареждане на примерни продукти:', err);
+                alert('❌ Грешка при зареждане на примерни продукти!');
+            }
+        }
+
+        // ========== НОВИ ФУНКЦИОНАЛНОСТИ ==========
+
+        // 1. СТАТИСТИКИ И ОТЧЕТИ
+        function showStatistics() {
+            const totalProducts = products.length;
+            const totalValueEur = products.reduce((sum, p) => sum + (p.stock * p.price), 0);
+            const totalStock = products.reduce((sum, p) => sum + p.stock, 0);
+            
+            // Топ продукти по стойност
+            const topByValue = [...products]
+                .sort((a, b) => (b.stock * b.price) - (a.stock * a.price))
+                .slice(0, 10);
+            
+            // Топ продукти по количество
+            const topByQuantity = [...products]
+                .sort((a, b) => b.stock - a.stock)
+                .slice(0, 10);
+            
+            // Продукти с ниски наличности
+            const lowStock = products.filter(p => p.stock <= lowStockThreshold);
+            
+            // Статистики по категории
+            const categoryStats = {};
+            products.forEach(p => {
+                const cat = p.category || 'Други';
+                if (!categoryStats[cat]) {
+                    categoryStats[cat] = { count: 0, value: 0, stock: 0 };
+                }
+                categoryStats[cat].count++;
+                categoryStats[cat].value += p.stock * p.price;
+                categoryStats[cat].stock += p.stock;
+            });
+
+            let html = `
+                <div class="statistics-container">
+                    <h2>📊 Статистики и отчети</h2>
+                    
+                    <div class="stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+                        <div class="stat-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 1.5rem; border-radius: 12px; color: white;">
+                            <h3 style="margin: 0 0 0.5rem 0; font-size: 0.9rem; opacity: 0.9;">Общ брой продукти</h3>
+                            <p style="margin: 0; font-size: 2rem; font-weight: bold;">${totalProducts}</p>
+                        </div>
+                        <div class="stat-card" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 1.5rem; border-radius: 12px; color: white;">
+                            <h3 style="margin: 0 0 0.5rem 0; font-size: 0.9rem; opacity: 0.9;">Обща наличност</h3>
+                            <p style="margin: 0; font-size: 2rem; font-weight: bold;">${totalStock.toFixed(2)}</p>
+                        </div>
+                        <div class="stat-card" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); padding: 1.5rem; border-radius: 12px; color: white;">
+                            <h3 style="margin: 0 0 0.5rem 0; font-size: 0.9rem; opacity: 0.9;">Обща стойност</h3>
+                            <p style="margin: 0; font-size: 1.5rem; font-weight: bold;">${formatValue(totalValueEur)}</p>
+                        </div>
+                        <div class="stat-card" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); padding: 1.5rem; border-radius: 12px; color: white;">
+                            <h3 style="margin: 0 0 0.5rem 0; font-size: 0.9rem; opacity: 0.9;">Ниски наличности</h3>
+                            <p style="margin: 0; font-size: 2rem; font-weight: bold;">${lowStock.length}</p>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 2rem;">
+                        <div class="stat-section">
+                            <h3>⚠️ Продукти с ниски наличности (≤ ${lowStockThreshold})</h3>
+                            <div class="products-grid">
+                                ${lowStock.length > 0 ? lowStock.map(p => `
+                                    <div class="product-card" style="border-left: 4px solid #ef4444;">
+                                        <h4>${p.name}</h4>
+                                        <p><strong>Наличност:</strong> <span style="color: #ef4444; font-weight: bold;">${p.stock.toFixed(2)} ${p.unit}</span></p>
+                                        <p><strong>Категория:</strong> ${p.category || 'Други'}</p>
+                                    </div>
+                                `).join('') : '<p>✅ Няма продукти с ниски наличности</p>'}
+                            </div>
+                        </div>
+
+                        <div class="stat-section">
+                            <h3>🏆 Топ 10 продукти по стойност</h3>
+                            <div class="products-grid">
+                                ${topByValue.map((p, i) => `
+                                    <div class="product-card">
+                                        <h4>${i + 1}. ${p.name}</h4>
+                                        <p><strong>Стойност:</strong> ${formatValue(p.stock * p.price)}</p>
+                                        <p><strong>Наличност:</strong> ${p.stock.toFixed(2)} ${p.unit}</p>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div class="stat-section">
+                            <h3>📦 Топ 10 продукти по количество</h3>
+                            <div class="products-grid">
+                                ${topByQuantity.map((p, i) => `
+                                    <div class="product-card">
+                                        <h4>${i + 1}. ${p.name}</h4>
+                                        <p><strong>Наличност:</strong> ${p.stock.toFixed(2)} ${p.unit}</p>
+                                        <p><strong>Стойност:</strong> ${formatValue(p.stock * p.price)}</p>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div class="stat-section">
+                            <h3>📊 Статистики по категории</h3>
+                            <div class="products-grid">
+                                ${Object.entries(categoryStats).map(([cat, stats]) => `
+                                    <div class="product-card">
+                                        <h4>${getCategoryIcon(cat)} ${cat}</h4>
+                                        <p><strong>Брой:</strong> ${stats.count}</p>
+                                        <p><strong>Наличност:</strong> ${stats.stock.toFixed(2)}</p>
+                                        <p><strong>Стойност:</strong> ${formatValue(stats.value)}</p>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 2rem;">
+                        <button class="action-button" onclick="showCategoriesList()">← Назад</button>
+                    </div>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+            currentView = 'statistics';
+        }
+
+        // 2. ИСТОРИЯ И АУДИТ
+        async function addToHistory(action, productId, productName, details) {
+            try {
+                const entry = await window.warehouseDBAPI.addHistoryEntry({
+                    action: action, // 'add', 'edit', 'delete', 'stock_in', 'stock_out'
+                    productId: productId,
+                    productName: productName || products.find(p => p.id === productId)?.name || 'Неизвестен продукт',
+                    details: details
+                });
+                history.unshift(entry);
+                // Ограничаваме до 1000 записа в паметта
+                if (history.length > 1000) {
+                    history = history.slice(0, 1000);
+                }
+            } catch (err) {
+                console.error('❌ Грешка при добавяне в история:', err);
+            }
+        }
+
+        async function showHistory() {
+            // Зареждаме историята от IndexedDB
+            history = await window.warehouseDBAPI.getAllHistory();
+            
+            if (history.length === 0) {
+                contentArea.innerHTML = `
+                    <div class="empty-state">
+                        <p>📜 Няма история на промени</p>
+                        <button class="action-button" onclick="showCategoriesList()">← Назад</button>
+                    </div>
+                `;
+                return;
+            }
+
+            const actionIcons = {
+                'add': '➕',
+                'edit': '✏️',
+                'delete': '🗑️',
+                'stock_in': '⬇️',
+                'stock_out': '⬆️'
+            };
+
+            const actionLabels = {
+                'add': 'Добавен',
+                'edit': 'Редактиран',
+                'delete': 'Изтрит',
+                'stock_in': 'Вноска',
+                'stock_out': 'Износка'
+            };
+
+            let html = `
+                <div class="history-container">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                        <h2>📜 История на промените</h2>
+                        <button class="action-button" onclick="clearHistory()" style="background: #ef4444; color: white;">🗑️ Изчисти история</button>
+                    </div>
+                    <div class="history-list" style="max-height: 70vh; overflow-y: auto;">
+            `;
+
+            history.forEach(entry => {
+                const date = new Date(entry.timestamp);
+                const dateStr = date.toLocaleDateString('bg-BG');
+                const timeStr = date.toLocaleTimeString('bg-BG');
+                
+                html += `
+                    <div class="history-entry" style="background: white; padding: 1rem; border-radius: 8px; margin-bottom: 0.75rem; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                        <div style="display: flex; justify-content: space-between; align-items: start;">
+                            <div>
+                                <p style="margin: 0; font-weight: bold; color: #333;">
+                                    ${actionIcons[entry.action] || '📝'} ${actionLabels[entry.action] || entry.action}: ${entry.productName}
+                                </p>
+                                <p style="margin: 0.5rem 0 0 0; color: #666; font-size: 0.9rem;">
+                                    ${entry.details || ''}
+                                </p>
+                            </div>
+                            <div style="text-align: right; color: #999; font-size: 0.85rem;">
+                                <p style="margin: 0;">${dateStr}</p>
+                                <p style="margin: 0;">${timeStr}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+                    <div style="margin-top: 1.5rem;">
+                        <button class="action-button" onclick="showCategoriesList()">← Назад</button>
+                    </div>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+            currentView = 'history';
+        }
+
+        async function clearHistory() {
+            if (confirm('Сигурни ли сте, че искате да изтриете цялата история?')) {
+                await window.warehouseDBAPI.clearHistory();
+                history = [];
+                showHistory();
+            }
+        }
+
+        // Преглед на базата данни
+        async function showDatabaseInfo() {
+            try {
+                // Зареждаме актуални данни
+                const allProducts = await window.warehouseDBAPI.getAllProducts();
+                const allHistory = await window.warehouseDBAPI.getAllHistory();
+                
+                // Информация за базата данни
+                const dbName = 'WarehouseDB';
+                const dbVersion = window.warehouseDB?.verno || 1;
+                const migrationDone = localStorage.getItem('db_migration_done') === 'true';
+                
+                // Изчисляваме статистики
+                const totalProducts = allProducts.length;
+                const totalHistory = allHistory.length;
+                const totalValueEur = allProducts.reduce((sum, p) => sum + (p.stock * p.price), 0);
+                const totalStock = allProducts.reduce((sum, p) => sum + p.stock, 0);
+                
+                // Групиране по категории
+                const categories = {};
+                allProducts.forEach(p => {
+                    const cat = p.category || 'Други';
+                    if (!categories[cat]) {
+                        categories[cat] = { count: 0, stock: 0, value: 0 };
+                    }
+                    categories[cat].count++;
+                    categories[cat].stock += p.stock;
+                    categories[cat].value += p.stock * p.price;
+                });
+
+                let html = `
+                    <div class="form-container">
+                        <h2>🗄️ Информация за базата данни</h2>
+                        
+                        <div style="background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%); padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; color: white;">
+                            <h3 style="color: white; margin: 0 0 1rem 0;">📍 Местоположение</h3>
+                            <p style="margin: 0.5rem 0; font-size: 0.95rem;">
+                                <strong>Тип:</strong> IndexedDB (браузър локална база данни)<br>
+                                <strong>Име на базата:</strong> ${dbName}<br>
+                                <strong>Версия:</strong> ${dbVersion}<br>
+                                <strong>Съхранение:</strong> Локално на устройството в браузъра<br>
+                                <strong>Миграция:</strong> ${migrationDone ? '✅ Завършена' : '⏳ Не е направена'}
+                            </p>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
+                            <div style="background: #f9fafb; padding: 1.5rem; border-radius: 12px; text-align: center;">
+                                <div style="font-size: 2rem; margin-bottom: 0.5rem;">📦</div>
+                                <div style="font-size: 1.5rem; font-weight: bold; color: #6366f1;">${totalProducts}</div>
+                                <div style="color: #666; margin-top: 0.5rem;">Продукти</div>
+                            </div>
+                            <div style="background: #f9fafb; padding: 1.5rem; border-radius: 12px; text-align: center;">
+                                <div style="font-size: 2rem; margin-bottom: 0.5rem;">📜</div>
+                                <div style="font-size: 1.5rem; font-weight: bold; color: #8b5cf6;">${totalHistory}</div>
+                                <div style="color: #666; margin-top: 0.5rem;">Записи в история</div>
+                            </div>
+                            <div style="background: #f9fafb; padding: 1.5rem; border-radius: 12px; text-align: center;">
+                                <div style="font-size: 2rem; margin-bottom: 0.5rem;">📊</div>
+                                <div style="font-size: 1.5rem; font-weight: bold; color: #10b981;">${totalStock.toFixed(2)}</div>
+                                <div style="color: #666; margin-top: 0.5rem;">Обща наличност</div>
+                            </div>
+                            <div style="background: #f9fafb; padding: 1.5rem; border-radius: 12px; text-align: center;">
+                                <div style="font-size: 2rem; margin-bottom: 0.5rem;">💰</div>
+                                <div style="font-size: 1.5rem; font-weight: bold; color: #f59e0b;">${formatValue(totalValueEur)}</div>
+                                <div style="color: #666; margin-top: 0.5rem;">Обща стойност</div>
+                            </div>
+                        </div>
+
+                        <div style="background: #f9fafb; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem;">
+                            <h3 style="margin-top: 0;">📋 Продукти по категории</h3>
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem;">
+                                ${Object.entries(categories).map(([cat, stats]) => `
+                                    <div style="background: white; padding: 1rem; border-radius: 8px; border-left: 4px solid #8b5cf6;">
+                                        <div style="font-weight: bold; margin-bottom: 0.5rem;">${cat}</div>
+                                        <div style="font-size: 0.9rem; color: #666;">
+                                            Брой: ${stats.count}<br>
+                                            Наличност: ${stats.stock.toFixed(2)}<br>
+                                            Стойност: ${formatValue(stats.value)}
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div style="background: #fef3c7; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; border-left: 4px solid #f59e0b;">
+                            <h3 style="margin-top: 0; color: #92400e;">🔍 Как да проверите базата данни в браузъра:</h3>
+                            <ol style="margin: 0.5rem 0; padding-left: 1.5rem; color: #78350f;">
+                                <li>Отворете Developer Tools (F12 или Cmd+Option+I на Mac)</li>
+                                <li>Отидете на таб "Application" (Chrome) или "Storage" (Firefox)</li>
+                                <li>В лявото меню намерете "IndexedDB"</li>
+                                <li>Разгънете "${dbName}"</li>
+                                <li>Ще видите таблиците "products" и "history"</li>
+                                <li>Кликнете върху тях за преглед на данните</li>
+                            </ol>
+                        </div>
+
+                        <div style="background: #dbeafe; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; border-left: 4px solid #3b82f6;">
+                            <h3 style="margin-top: 0; color: #1e40af;">💡 Важна информация:</h3>
+                            <ul style="margin: 0.5rem 0; padding-left: 1.5rem; color: #1e3a8a;">
+                                <li>Базата данни се съхранява <strong>локално на вашето устройство</strong></li>
+                                <li>Данните <strong>НЕ се синхронизират</strong> между устройства</li>
+                                <li>При изчистване на кеша на браузъра, данните могат да се загубят</li>
+                                <li>Препоръчително е да правите редовни експорти на данните</li>
+                                <li>Базата данни е по-надеждна от localStorage и поддържа по-големи обеми данни</li>
+                            </ul>
+                        </div>
+
+                        <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                            <button class="action-button" onclick="showCategoriesList()">← Назад</button>
+                            <button class="action-button" onclick="showAllProducts()" style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);">
+                                📋 Преглед на всички продукти
+                            </button>
+                            <button class="action-button" onclick="showHistory()" style="background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);">
+                                📜 Преглед на историята
+                            </button>
+                        </div>
+                    </div>
+                `;
+
+                contentArea.innerHTML = html;
+                currentView = 'database';
+            } catch (err) {
+                console.error('❌ Грешка при зареждане на информация за базата данни:', err);
+                contentArea.innerHTML = `
+                    <div class="form-container">
+                        <h2>🗄️ Информация за базата данни</h2>
+                        <div style="background: #fee2e2; padding: 1.5rem; border-radius: 12px; color: #991b1b;">
+                            <p><strong>❌ Грешка при зареждане на данни:</strong></p>
+                            <p>${err.message}</p>
+                        </div>
+                        <div style="margin-top: 1.5rem;">
+                            <button class="action-button" onclick="showCategoriesList()">← Назад</button>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        // 3. ЕКСПОРТ/ИМПОРТ
+        function showExportMenu() {
+            let html = `
+                <div class="form-container">
+                    <h2>💾 Експорт и импорт на данни</h2>
+                    
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem;">
+                        <div class="export-section" style="background: #f9fafb; padding: 1.5rem; border-radius: 12px;">
+                            <h3>📤 Експорт</h3>
+                            <p style="color: #666; margin-bottom: 1rem;">Изтеглете данните във формат CSV или JSON</p>
+                            <button class="action-button primary" onclick="exportToCSV()" style="width: 100%; margin-bottom: 0.5rem;">
+                                📊 Експорт в CSV
+                            </button>
+                            <button class="action-button primary" onclick="exportToJSON()" style="width: 100%; margin-bottom: 0.5rem;">
+                                📄 Експорт в JSON
+                            </button>
+                            <button class="action-button primary" onclick="exportBackup()" style="width: 100%;">
+                                💾 Създай резервно копие
+                            </button>
+                        </div>
+
+                        <div class="import-section" style="background: #f9fafb; padding: 1.5rem; border-radius: 12px;">
+                            <h3>📥 Импорт</h3>
+                            <p style="color: #666; margin-bottom: 1rem;">Заредете данни от файл</p>
+                            <input type="file" id="import-file" accept=".csv,.json" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem; border: 2px solid #e5e7eb; border-radius: 8px;">
+                            <button class="action-button primary" onclick="importFromFile()" style="width: 100%;">
+                                📥 Импортирай файл
+                            </button>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 2rem;">
+                        <button class="action-button" onclick="showCategoriesList()">← Назад</button>
+                    </div>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+            currentView = 'export';
+        }
+
+        function exportToCSV() {
+            const headers = ['ID', 'Име', 'Категория', 'Код', 'Мерна единица', 'Цена (EUR)', 'Наличност', 'Стойност (EUR)', 'Създаден'];
+            const rows = products.map(p => [
+                p.id,
+                p.name,
+                p.category || 'Други',
+                p.code || '',
+                p.unit,
+                p.price.toFixed(2),
+                p.stock.toFixed(2),
+                (p.stock * p.price).toFixed(2),
+                p.createdAt ? new Date(p.createdAt).toLocaleDateString('bg-BG') : ''
+            ]);
+
+            const csvContent = [
+                headers.join(','),
+                ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
+            ].join('\n');
+
+            const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `warehouse_export_${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+            alert('✅ Данните са експортирани успешно!');
+        }
+
+        function exportToJSON() {
+            const data = {
+                exportDate: new Date().toISOString(),
+                products: products,
+                statistics: {
+                    totalProducts: products.length,
+                    totalValue: products.reduce((sum, p) => sum + (p.stock * p.price), 0)
+                }
+            };
+
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `warehouse_export_${new Date().toISOString().split('T')[0]}.json`;
+            link.click();
+            alert('✅ Данните са експортирани успешно!');
+        }
+
+        function exportBackup() {
+            const backup = {
+                date: new Date().toISOString(),
+                products: products,
+                history: history
+            };
+
+            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `warehouse_backup_${new Date().toISOString().split('T')[0]}.json`;
+            link.click();
+            alert('✅ Резервното копие е създадено успешно!');
+        }
+
+        function importFromFile() {
+            const fileInput = document.getElementById('import-file');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                alert('⚠️ Моля изберете файл!');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                try {
+                    const content = e.target.result;
+                    let importedData;
+
+                    if (file.name.endsWith('.json')) {
+                        importedData = JSON.parse(content);
+                    } else if (file.name.endsWith('.csv')) {
+                        importedData = parseCSV(content);
+                    } else {
+                        throw new Error('Неподдържан формат');
+                    }
+
+                    if (confirm(`Сигурни ли сте, че искате да импортирате ${importedData.products?.length || importedData.length} продукта? Това ще замени текущите данни!`)) {
+                        if (importedData.products) {
+                            products = importedData.products;
+                        } else if (Array.isArray(importedData)) {
+                            products = importedData;
+                        }
+                        
+                        // Добавяме ID ако липсва
+                        products.forEach((p, i) => {
+                            if (!p.id) p.id = Date.now() + i;
+                        });
+
+                        await window.warehouseDBAPI.bulkUpdateProducts(products);
+                        await saveProducts();
+                        filteredProducts = products;
+                        await addToHistory('import', null, 'Импорт', `Импортирани ${products.length} продукта`);
+                        alert('✅ Данните са импортирани успешно!');
+                        showCategoriesList();
+                    }
+                } catch (error) {
+                    alert('❌ Грешка при импортиране: ' + error.message);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function parseCSV(csv) {
+            const lines = csv.split('\n').filter(line => line.trim());
+            const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim());
+            const products = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                const values = lines[i].split(',').map(v => v.replace(/"/g, '').trim());
+                const product = {
+                    id: Date.now() + i,
+                    name: values[1] || '',
+                    category: values[2] || 'Други',
+                    code: values[3] || '',
+                    unit: values[4] || 'бр.',
+                    price: parseFloat(values[5]) || 0,
+                    stock: parseFloat(values[6]) || 0,
+                    createdAt: new Date().toISOString()
+                };
+                products.push(product);
+            }
+
+            return products;
+        }
+
+        // 4. ПЕЧАТ И СПРАВКИ
+        function showPrintMenu() {
+            let html = `
+                <div class="form-container">
+                    <h2>🖨️ Печат и справки</h2>
+                    
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem;">
+                        <button class="action-button primary" onclick="printAllProducts()" style="padding: 1.5rem;">
+                            📋 Печат на всички продукти
+                        </button>
+                        <button class="action-button primary" onclick="printByCategory()" style="padding: 1.5rem;">
+                            📂 Печат по категория
+                        </button>
+                        <button class="action-button primary" onclick="printLowStock()" style="padding: 1.5rem;">
+                            ⚠️ Печат на ниски наличности
+                        </button>
+                        <button class="action-button primary" onclick="printStatistics()" style="padding: 1.5rem;">
+                            📊 Печат на статистики
+                        </button>
+                    </div>
+
+                    <div style="margin-top: 2rem;">
+                        <button class="action-button" onclick="showCategoriesList()">← Назад</button>
+                    </div>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+            currentView = 'print';
+        }
+
+        function printAllProducts() {
+            const printWindow = window.open('', '_blank');
+            const totalValue = products.reduce((sum, p) => sum + (p.stock * p.price), 0);
+            
+            printWindow.document.write(`
+                <html>
+                    <head>
+                        <title>Списък с продукти</title>
+                        <style>
+                            body { font-family: Arial, sans-serif; padding: 20px; }
+                            h1 { color: #333; }
+                            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+                            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+                            th { background-color: #6366f1; color: white; }
+                            tr:nth-child(even) { background-color: #f2f2f2; }
+                            .summary { margin-top: 20px; padding: 15px; background: #f9fafb; border-radius: 8px; }
+                        </style>
+                    </head>
+                    <body>
+                        <h1>📦 Списък с всички продукти</h1>
+                        <p><strong>Дата:</strong> ${new Date().toLocaleDateString('bg-BG')}</p>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Име</th>
+                                    <th>Категория</th>
+                                    <th>Код</th>
+                                    <th>Наличност</th>
+                                    <th>Цена (EUR)</th>
+                                    <th>Стойност (EUR)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${products.map(p => `
+                                    <tr>
+                                        <td>${p.name}</td>
+                                        <td>${p.category || 'Други'}</td>
+                                        <td>${p.code || '-'}</td>
+                                        <td>${p.stock.toFixed(2)} ${p.unit}</td>
+                                        <td>${p.price.toFixed(2)}</td>
+                                        <td>${(p.stock * p.price).toFixed(2)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                        <div class="summary">
+                            <h3>Обобщение</h3>
+                            <p><strong>Брой продукти:</strong> ${products.length}</p>
+                            <p><strong>Обща стойност:</strong> ${totalValue.toFixed(2)} EUR (${(totalValue * EXCHANGE_RATE).toFixed(2)} BGN)</p>
+                        </div>
+                    </body>
+                </html>
+            `);
+            printWindow.document.close();
+            printWindow.print();
+        }
+
+        function printByCategory() {
+            const categories = [...new Set(products.map(p => p.category || 'Други'))];
+            const selected = prompt(`Изберете категория:\n${categories.map((c, i) => `${i + 1}. ${c}`).join('\n')}`);
+            
+            if (!selected) return;
+            
+            const categoryIndex = parseInt(selected) - 1;
+            if (categoryIndex < 0 || categoryIndex >= categories.length) {
+                alert('Невалидна категория!');
+                return;
+            }
+
+            const category = categories[categoryIndex];
+            const categoryProducts = products.filter(p => (p.category || 'Други') === category);
+            const categoryValue = categoryProducts.reduce((sum, p) => sum + (p.stock * p.price), 0);
+
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <html>
+                    <head>
+                        <title>Продукти - ${category}</title>
+                        <style>
+                            body { font-family: Arial, sans-serif; padding: 20px; }
+                            h1 { color: #333; }
+                            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+                            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+                            th { background-color: #6366f1; color: white; }
+                        </style>
+                    </head>
+                    <body>
+                        <h1>${getCategoryIcon(category)} ${category}</h1>
+                        <p><strong>Дата:</strong> ${new Date().toLocaleDateString('bg-BG')}</p>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Име</th>
+                                    <th>Код</th>
+                                    <th>Наличност</th>
+                                    <th>Цена (EUR)</th>
+                                    <th>Стойност (EUR)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${categoryProducts.map(p => `
+                                    <tr>
+                                        <td>${p.name}</td>
+                                        <td>${p.code || '-'}</td>
+                                        <td>${p.stock.toFixed(2)} ${p.unit}</td>
+                                        <td>${p.price.toFixed(2)}</td>
+                                        <td>${(p.stock * p.price).toFixed(2)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                        <p><strong>Обща стойност:</strong> ${categoryValue.toFixed(2)} EUR (${(categoryValue * EXCHANGE_RATE).toFixed(2)} BGN)</p>
+                    </body>
+                </html>
+            `);
+            printWindow.document.close();
+            printWindow.print();
+        }
+
+        function printLowStock() {
+            const lowStock = products.filter(p => p.stock <= lowStockThreshold);
+            
+            if (lowStock.length === 0) {
+                alert('✅ Няма продукти с ниски наличности!');
+                return;
+            }
+
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <html>
+                    <head>
+                        <title>Ниски наличности</title>
+                        <style>
+                            body { font-family: Arial, sans-serif; padding: 20px; }
+                            h1 { color: #ef4444; }
+                            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+                            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+                            th { background-color: #ef4444; color: white; }
+                        </style>
+                    </head>
+                    <body>
+                        <h1>⚠️ Продукти с ниски наличности (≤ ${lowStockThreshold})</h1>
+                        <p><strong>Дата:</strong> ${new Date().toLocaleDateString('bg-BG')}</p>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Име</th>
+                                    <th>Категория</th>
+                                    <th>Наличност</th>
+                                    <th>Цена (EUR)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${lowStock.map(p => `
+                                    <tr>
+                                        <td>${p.name}</td>
+                                        <td>${p.category || 'Други'}</td>
+                                        <td style="color: #ef4444; font-weight: bold;">${p.stock.toFixed(2)} ${p.unit}</td>
+                                        <td>${p.price.toFixed(2)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </body>
+                </html>
+            `);
+            printWindow.document.close();
+            printWindow.print();
+        }
+
+        function printStatistics() {
+            const totalValue = products.reduce((sum, p) => sum + (p.stock * p.price), 0);
+            const totalStock = products.reduce((sum, p) => sum + p.stock, 0);
+            const lowStock = products.filter(p => p.stock <= lowStockThreshold);
+
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <html>
+                    <head>
+                        <title>Статистики</title>
+                        <style>
+                            body { font-family: Arial, sans-serif; padding: 20px; }
+                            h1 { color: #333; }
+                            .stat-box { background: #f9fafb; padding: 15px; margin: 10px 0; border-radius: 8px; }
+                        </style>
+                    </head>
+                    <body>
+                        <h1>📊 Статистики на склада</h1>
+                        <p><strong>Дата:</strong> ${new Date().toLocaleDateString('bg-BG')}</p>
+                        <div class="stat-box">
+                            <h3>Общи данни</h3>
+                            <p><strong>Брой продукти:</strong> ${products.length}</p>
+                            <p><strong>Обща наличност:</strong> ${totalStock.toFixed(2)}</p>
+                            <p><strong>Обща стойност:</strong> ${totalValue.toFixed(2)} EUR (${(totalValue * EXCHANGE_RATE).toFixed(2)} BGN)</p>
+                            <p><strong>Продукти с ниски наличности:</strong> ${lowStock.length}</p>
+                        </div>
+                    </body>
+                </html>
+            `);
+            printWindow.document.close();
+            printWindow.print();
+        }
+
+        // 5. БАРКОД СКЕНЕР
+        function showBarcodeScanner() {
+            let html = `
+                <div class="form-container">
+                    <h2>📷 Баркод скенер</h2>
+                    <p style="color: #666; margin-bottom: 1.5rem;">
+                        Въведете баркод ръчно или използвайте камерата на устройството (ако е налично)
+                    </p>
+                    
+                    <div class="form-group">
+                        <label for="barcode-input">Баркод</label>
+                        <input type="text" id="barcode-input" placeholder="Въведете или сканирайте баркод" style="font-size: 1.2rem; padding: 1rem;" autofocus>
+                        <button class="action-button primary" onclick="searchByBarcode()" style="width: 100%; margin-top: 1rem;">
+                            🔍 Търси по баркод
+                        </button>
+                    </div>
+
+                    <div id="barcode-result" style="margin-top: 2rem;"></div>
+
+                    <div style="margin-top: 2rem;">
+                        <button class="action-button" onclick="showCategoriesList()">← Назад</button>
+                    </div>
+                </div>
+            `;
+
+            contentArea.innerHTML = html;
+            
+            // Автоматично търсене при Enter
+            document.getElementById('barcode-input').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    searchByBarcode();
+                }
+            });
+            
+            currentView = 'barcode';
+        }
+
+        function searchByBarcode() {
+            const barcodeInput = document.getElementById('barcode-input');
+            const barcode = barcodeInput.value.trim();
+            const resultDiv = document.getElementById('barcode-result');
+
+            if (!barcode) {
+                resultDiv.innerHTML = '<p style="color: #ef4444;">⚠️ Моля въведете баркод!</p>';
+                return;
+            }
+
+            const product = products.find(p => p.code && p.code.toLowerCase() === barcode.toLowerCase());
+
+            if (!product) {
+                resultDiv.innerHTML = `
+                    <div style="background: #fee2e2; padding: 1.5rem; border-radius: 12px; border-left: 4px solid #ef4444;">
+                        <p style="margin: 0; color: #dc2626; font-weight: bold;">❌ Продукт с баркод "${barcode}" не е намерен</p>
+                        <button class="action-button" onclick="addProductWithBarcode('${barcode}')" style="margin-top: 1rem;">
+                            ➕ Добави нов продукт с този баркод
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            resultDiv.innerHTML = `
+                <div style="background: #d1fae5; padding: 1.5rem; border-radius: 12px; border-left: 4px solid #10b981;">
+                    <h3 style="margin: 0 0 1rem 0; color: #059669;">✅ Продукт намерен!</h3>
+                    <div class="product-card">
+                        <h4>${product.name}</h4>
+                        <p><strong>Баркод:</strong> ${product.code}</p>
+                        <p><strong>Категория:</strong> ${product.category || 'Други'}</p>
+                        <p><strong>Наличност:</strong> <span style="color: ${product.stock <= lowStockThreshold ? '#ef4444' : '#10b981'}; font-weight: bold;">${product.stock.toFixed(2)} ${product.unit}</span></p>
+                        <p><strong>Цена:</strong> ${product.price.toFixed(2)} EUR (${(product.price * EXCHANGE_RATE).toFixed(2)} BGN)</p>
+                        <p><strong>Стойност:</strong> ${formatValue(product.stock * product.price)}</p>
+                        <div style="margin-top: 1rem;">
+                            <button class="action-button" onclick="showProductDetails(${product.id})">👁️ Детайли</button>
+                            <button class="action-button" onclick="quickStockIn(${product.id})">⬇️ Вноска</button>
+                            <button class="action-button" onclick="quickStockOut(${product.id})">⬆️ Износка</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function addProductWithBarcode(barcode) {
+            document.getElementById('barcode-input').value = '';
+            showAddProductForm();
+            setTimeout(() => {
+                document.getElementById('product-code').value = barcode;
+                document.getElementById('product-code').focus();
+            }, 100);
+        }
+
+        function showProductDetails(productId) {
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+            
+            showCategoryProducts(product.category || 'Други');
+            setTimeout(() => {
+                const card = document.getElementById(`product-card-${productId}`);
+                if (card) {
+                    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    card.style.border = '3px solid #6366f1';
+                    card.style.boxShadow = '0 0 20px rgba(99, 102, 241, 0.5)';
+                    setTimeout(() => {
+                        card.style.border = '';
+                        card.style.boxShadow = '';
+                    }, 3000);
+                }
+            }, 500);
+        }
+
+        async function quickStockIn(productId) {
+            const quantity = prompt('Въведете количество за вноска:');
+            if (!quantity || isNaN(quantity)) return;
+            
+            const product = products.find(p => p.id === productId);
+            if (product) {
+                product.stock += parseFloat(quantity);
+                await window.warehouseDBAPI.updateProduct(productId, { stock: product.stock });
+                await saveProducts();
+                await addToHistory('stock_in', productId, product.name, `Вноска: +${quantity} ${product.unit}`);
+                alert(`✅ Добавени ${quantity} ${product.unit} от ${product.name}`);
+                searchByBarcode(); // Обновяваме резултата
+            }
+        }
+
+        async function quickStockOut(productId) {
+            const quantity = prompt('Въведете количество за износка:');
+            if (!quantity || isNaN(quantity)) return;
+            
+            const product = products.find(p => p.id === productId);
+            if (product) {
+                if (product.stock < parseFloat(quantity)) {
+                    alert(`⚠️ Недостатъчна наличност! Налично: ${product.stock} ${product.unit}`);
+                    return;
+                }
+                product.stock -= parseFloat(quantity);
+                await window.warehouseDBAPI.updateProduct(productId, { stock: product.stock });
+                await saveProducts();
+                await addToHistory('stock_out', productId, product.name, `Износка: -${quantity} ${product.unit}`);
+                alert(`✅ Извадени ${quantity} ${product.unit} от ${product.name}`);
+                searchByBarcode(); // Обновяваме резултата
+            }
+        }
+
+        // 6. ГРУПОВИ ОПЕРАЦИИ
+        function toggleProductSelection(productId) {
+            if (selectedProducts.has(productId)) {
+                selectedProducts.delete(productId);
+            } else {
+                selectedProducts.add(productId);
+            }
+            updateSelectionUI();
+        }
+
+        function updateSelectionUI() {
+            document.querySelectorAll('.product-card').forEach(card => {
+                const productId = parseInt(card.id.replace('product-card-', ''));
+                if (selectedProducts.has(productId)) {
+                    card.style.border = '3px solid #6366f1';
+                    card.style.background = '#eef2ff';
+                } else {
+                    card.style.border = '';
+                    card.style.background = '';
+                }
+            });
+
+            // Показваме/скриваме бутоните за групови операции
+            let groupActionsBar = document.getElementById('group-actions-bar');
+            if (selectedProducts.size > 0) {
+                if (!groupActionsBar) {
+                    groupActionsBar = document.createElement('div');
+                    groupActionsBar.id = 'group-actions-bar';
+                    groupActionsBar.style.cssText = 'position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: white; padding: 1rem; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); z-index: 1000; display: flex; gap: 0.5rem;';
+                    document.body.appendChild(groupActionsBar);
+                }
+                groupActionsBar.innerHTML = `
+                    <span style="padding: 0.5rem 1rem; font-weight: bold;">Избрани: ${selectedProducts.size}</span>
+                    <button class="action-button" onclick="bulkStockIn()" style="background: #10b981; color: white;">⬇️ Вноска</button>
+                    <button class="action-button" onclick="bulkStockOut()" style="background: #f59e0b; color: white;">⬆️ Износка</button>
+                    <button class="action-button" onclick="bulkDelete()" style="background: #ef4444; color: white;">🗑️ Изтрий</button>
+                    <button class="action-button" onclick="clearSelection()">✖️ Отмени</button>
+                `;
+            } else {
+                if (groupActionsBar) {
+                    groupActionsBar.remove();
+                }
+            }
+        }
+
+        function clearSelection() {
+            selectedProducts.clear();
+            updateSelectionUI();
+        }
+
+        async function bulkStockIn() {
+            if (selectedProducts.size === 0) return;
+            const quantity = prompt(`Въведете количество за вноска (за ${selectedProducts.size} продукта):`);
+            if (!quantity || isNaN(quantity)) return;
+
+            for (const id of selectedProducts) {
+                const product = products.find(p => p.id === id);
+                if (product) {
+                    product.stock += parseFloat(quantity);
+                    await window.warehouseDBAPI.updateProduct(id, { stock: product.stock });
+                    await addToHistory('stock_in', id, product.name, `Масовa вноска: +${quantity} ${product.unit}`);
+                }
+            }
+
+            await saveProducts();
+            alert(`✅ Добавени ${quantity} към ${selectedProducts.size} продукта!`);
+            clearSelection();
+            if (currentView === 'categories') {
+                showCategoriesList();
+            } else if (selectedCategory) {
+                showCategoryProducts(selectedCategory);
+            } else {
+                showProductsList();
+            }
+        }
+
+        async function bulkStockOut() {
+            if (selectedProducts.size === 0) return;
+            const quantity = prompt(`Въведете количество за износка (за ${selectedProducts.size} продукта):`);
+            if (!quantity || isNaN(quantity)) return;
+
+            for (const id of selectedProducts) {
+                const product = products.find(p => p.id === id);
+                if (product && product.stock >= parseFloat(quantity)) {
+                    product.stock -= parseFloat(quantity);
+                    await window.warehouseDBAPI.updateProduct(id, { stock: product.stock });
+                    await addToHistory('stock_out', id, product.name, `Масовa износка: -${quantity} ${product.unit}`);
+                }
+            }
+
+            await saveProducts();
+            alert(`✅ Извадени ${quantity} от ${selectedProducts.size} продукта!`);
+            clearSelection();
+            if (currentView === 'categories') {
+                showCategoriesList();
+            } else if (selectedCategory) {
+                showCategoryProducts(selectedCategory);
+            } else {
+                showProductsList();
+            }
+        }
+
+        async function bulkDelete() {
+            if (selectedProducts.size === 0) return;
+            if (!confirm(`Сигурни ли сте, че искате да изтриете ${selectedProducts.size} продукта?`)) return;
+
+            for (const id of selectedProducts) {
+                const product = products.find(p => p.id === id);
+                if (product) {
+                    await window.warehouseDBAPI.deleteProduct(id);
+                    await addToHistory('delete', id, product.name, `Изтрит: ${product.name}`);
+                }
+            }
+
+            products = products.filter(p => !selectedProducts.has(p.id));
+            filteredProducts = filteredProducts.filter(p => !selectedProducts.has(p.id));
+            await saveProducts();
+            alert(`✅ Изтрити ${selectedProducts.size} продукта!`);
+            clearSelection();
+            if (currentView === 'categories') {
+                showCategoriesList();
+            } else if (selectedCategory) {
+                showCategoryProducts(selectedCategory);
+            } else {
+                showProductsList();
+            }
+        }
+
+        // Обновяваме функциите за показване на продукти, за да добавим checkbox за избор
+        function addSelectionCheckbox(productId) {
+            return `
+                <input type="checkbox" 
+                       onchange="toggleProductSelection(${productId})" 
+                       style="position: absolute; top: 0.5rem; left: 0.5rem; width: 20px; height: 20px; cursor: pointer; z-index: 10;">
+            `;
+        }
+
+        // Обновяваме showCategoryProducts и showProductsList за да добавим checkbox
+        // Това ще се направи по-късно, след като обновим основните функции
+
+        // Обновяваме функциите за запазване, за да добавяме в историята
+        const originalSaveProducts = saveProducts;
+        saveProducts = function() {
+            originalSaveProducts();
+            // Историята се добавя отделно при всяка операция
+        };
+
+
+        // Обновяваме showStockInForm и showStockOutForm за да добавим в историята
+        // Това ще се направи по-късно
+
+        // Глобални функции
+        window.clearHistory = clearHistory;
+        window.showDatabaseInfo = showDatabaseInfo;
+        window.exportToCSV = exportToCSV;
+        window.exportToJSON = exportToJSON;
+        window.exportBackup = exportBackup;
+        window.importFromFile = importFromFile;
+        window.printAllProducts = printAllProducts;
+        window.printByCategory = printByCategory;
+        window.printLowStock = printLowStock;
+        window.printStatistics = printStatistics;
+        window.searchByBarcode = searchByBarcode;
+        window.addProductWithBarcode = addProductWithBarcode;
+        window.showProductDetails = showProductDetails;
+        window.quickStockIn = quickStockIn;
+        window.quickStockOut = quickStockOut;
+        window.toggleProductSelection = toggleProductSelection;
+        window.clearSelection = clearSelection;
+        window.bulkStockIn = bulkStockIn;
+        window.bulkStockOut = bulkStockOut;
+        window.bulkDelete = bulkDelete;
+
+        // ========== КРАЙ НА НОВИТЕ ФУНКЦИОНАЛНОСТИ ==========
+
+        // Функция за почистване на категория "Други" - оставя само пироните
+        async function cleanOtherCategory() {
+            const productsToDelete = products.filter(p => {
+                if (p.category === 'Други' || !p.category) {
+                    // Изтриваме продукти, които НЕ са пирони
+                    return !(p.name && p.name.toLowerCase().includes('пирон'));
+                }
+                return false;
+            });
+            
+            // Изтриваме продуктите от IndexedDB
+            for (const product of productsToDelete) {
+                await window.warehouseDBAPI.deleteProduct(product.id);
+            }
+            
+            products = products.filter(p => {
+                if (p.category === 'Други' || !p.category) {
+                    // Оставяме само продукти, които започват с "Пирон" в името
+                    return p.name && p.name.toLowerCase().includes('пирон');
+                }
+                return true; // Оставяме всички продукти от другите категории
+            });
+            await saveProducts();
+        }
+
+        // Инициализация - зареждане на данни от IndexedDB
+        (async function init() {
+            await loadData();
+            // Почистваме категория "Други" при инициализация
+            await cleanOtherCategory();
+            // Показваме категориите
+            filteredProducts = products;
+            showCategoriesList();
+        })();
+    </script>
+
+    <script>
+        // Service Worker регистрация за PWA
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js')
+                    .then((registration) => {
+                        console.log('✅ Service Worker регистриран успешно:', registration.scope);
+                    })
+                    .catch((error) => {
+                        console.log('❌ Service Worker регистрация неуспешна:', error);
+                    });
+            });
+        }
+
+        // Показване на инсталационен prompt (ако е приложимо)
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            console.log('📱 Приложението може да се инсталира');
+        });
+    </script>
+
+    <script>
+        // Live reload - автоматично обновяване при промени (само в development)
+        (function() {
+            // Проверяваме дали сме в development режим
+            if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+                function checkForChanges() {
+                    fetch('/check-changes?t=' + Date.now(), {cache: 'no-cache'})
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.reload) {
+                                console.log('🔄 Открити промени, обновяване...');
+                                location.reload();
+                            }
+                        })
+                        .catch(() => {});
+                }
+                setInterval(checkForChanges, 300);
+            }
+        })();
+    </script>
+</body>
+</html>
+
